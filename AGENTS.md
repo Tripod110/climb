@@ -58,4 +58,5 @@ and the helper in depth; this file is the rules.
   pushing to it deploys, and only the owner decides that.
 - Run `git fsck --full` before committing (the main dev PC has had disk corruption).
 - Deploy only when the owner says so: see `.claude/skills/deploy`.
-- Commit messages: short subject `0.N: what changed`, a body saying why.
+- Commit messages: conventional commits (`feat(<area>): …`, `fix(<area>): …`, `docs: …`, `chore: …`) with a
+  body saying why; only the release PR uses `0.N: <title>`.
