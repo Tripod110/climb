@@ -34,10 +34,12 @@ and the helper in depth; this file is the rules.
 ## Rules
 - **Every number comes from Engine, with a test** in `js/tests.js`. A view may format and
   colour a number, never derive one.
-- **Every change bumps the version**: `?v=N` on every asset in `index.html` and `sw.js`, and
-  `const CACHE = 'climb-vN'` in `sw.js`. Without it, users keep the old cached app.
-- **Every version gets a changelog entry** in both `js/changelog.js` (user-facing, plain
-  language) and `CHANGELOG.md` (what changed in code). Versions display as `0.N`.
+- **Every release bumps the version**, once, right before a deploy (the `release` skill): `?v=N` on
+  every asset in `index.html` and `sw.js`, and `const CACHE = 'climb-vN'` in `sw.js`. Without it,
+  users keep the old cached app. **PRs never bump it** (parallel PRs would fight over the number).
+- **Every release gets a changelog entry** in both `js/changelog.js` (user-facing, plain language)
+  and `CHANGELOG.md` (what changed in code), built from the `## Changelog` line each merged PR
+  carries in its body. Versions display as `0.N`.
 - **Design**: near-black page (`#0c0c0d`), brass (`--brass*`) for structure only, green and red
   mean only good and bad. System fonts only: the CSP blocks web fonts. Numbers over sentences;
   explanations go behind the small "i" source badge (`src()` in views.js), not in body text. A new
@@ -50,8 +52,10 @@ and the helper in depth; this file is the rules.
   `heroInsights`, `stackBoard`) and only call "ahead/behind" when it holds in both halves.
 
 ## Branches and deploying
-- Work and commit on `testing`, and push `testing` after every commit (the dev PC powers off without
-  warning; GitHub is the safe copy). `main` is the live site: pushing to it deploys.
+- Changes go through the software factory (`docs/FACTORY.md`): one issue → one branch → one PR into
+  `testing`, merged only through the gates (tests green, reviewer approved). Push branches after every
+  commit (the dev PC powers off without warning; GitHub is the safe copy). `main` is the live site:
+  pushing to it deploys, and only the owner decides that.
 - Run `git fsck --full` before committing (the main dev PC has had disk corruption).
 - Deploy only when the owner says so: see `.claude/skills/deploy`.
 - Commit messages: short subject `0.N: what changed`, a body saying why.

@@ -6,11 +6,14 @@ description: Ship the testing branch to the live site (tripod110.github.io/climb
 # Deploy `testing` to live
 
 Pushing to `main` publishes the site to every player, so only do this on an explicit request.
+Run the `release` skill first (one version bump + changelogs for everything merged since the last
+deploy) and merge its PR, then come back here.
 
 1. Check the state:
    - `git ls-remote origin main` gives the live commit (call it LIVE).
    - `git merge-base --is-ancestor LIVE testing` must succeed (testing builds on what's live).
-   - `git status --short` is clean, and `node js/tests.js` passes.
+   - `git status --short` is clean, `node js/tests.js` passes, and `origin/testing`'s `sw.js` has a
+     newer `climb-vN` than `main`'s (the release PR is merged).
 2. Tag what's live now so it can be restored: find its version with
    `git show LIVE:sw.js | grep -o "climb-v[0-9]*"`, then `git tag vN-live LIVE` and
    `git push origin vN-live`.
