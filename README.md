@@ -112,7 +112,7 @@ model/.venv/Scripts/python -I model/train.py
 ```
 
 Re-run after each big patch (it only uses matches since the last one), check the printed
-accuracy/calibration table, bump `?v=N` and commit `js/wpmodel.js`. What it found
+accuracy/calibration table, and open a PR with `js/wpmodel.js` (the version bump happens at release). What it found
 (2026-10-23):
 - Souls gap does almost all the predicting; kills, objectives and mid-boss add a little.
 - A death's cost is the team-souls swing around it: about the kill bounty early, and roughly
@@ -153,14 +153,15 @@ python -m http.server 8765 --bind 127.0.0.1
 
 The same server is the `climb` entry in [`.claude/launch.json`](.claude/launch.json).
 
-**After any CSS/JS change, bump `?v=N` in `index.html` and `sw.js` (including `CACHE`)**, or the
-service worker keeps serving the old build. That only applies over https (the SW isn't
-registered on localhost).
+Changes go through PRs into `testing` (see [`docs/FACTORY.md`](docs/FACTORY.md)). PRs don't bump
+`?v=N` or edit the changelogs; each PR body carries a one-line `## Changelog` for players.
 
-**Every version bump gets a changelog entry** with the same `v`: at the top of
+**Each release bumps `?v=N` once in `index.html` and `sw.js` (including `CACHE`)**, or the service
+worker keeps serving the old build (over https only; the SW isn't registered on localhost). The
+release also writes the changelog entry with the same `v`, at the top of
 [`js/changelog.js`](js/changelog.js) (the in-app "What's new" card and footer list) and in
-[`CHANGELOG.md`](CHANGELOG.md). Keep the wording user-facing: what you'll see, not which file
-changed.
+[`CHANGELOG.md`](CHANGELOG.md), from the merged PRs' lines. Keep the wording user-facing: what
+you'll see, not which file changed. Both steps are the `release` skill.
 
 ## Data
 

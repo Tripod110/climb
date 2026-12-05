@@ -1,0 +1,27 @@
+name: Feature
+description: A user-facing capability or improvement
+labels: ['type:feature', 'status:ready']
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal (user's point of view)
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: '- [ ] '
+    validations:
+      required: true
+  - type: input
+    id: spec
+    attributes:
+      label: Spec reference
+      placeholder: e.g. PRD ID or doc section
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      placeholder: '#12, #14'

@@ -1,0 +1,16 @@
+name: tests
+# Runs on every PR (any base, so stacked PRs get checks) and on pushes to testing and main.
+on:
+  pull_request:
+  push:
+    branches: [testing, main]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node js/tests.js
+      - run: node js/play-tests.js

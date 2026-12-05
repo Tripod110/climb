@@ -1,0 +1,24 @@
+name: Bug
+description: Something is broken
+labels: ['type:bug', 'status:ready']
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment (device / browser / OS / version)
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshot, log, or trace
