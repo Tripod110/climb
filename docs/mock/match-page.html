@@ -1,0 +1,128 @@
+<!doctype html>
+<!-- MOCK for issue #20 (M1-18): the redesigned match page. Static, not wired to Engine; every number
+     here is sample data. It uses the app's own style.css; the few new rules it needs are inline below
+     and prefixed mx- so #21/#22 can lift them into style.css. Open via the static server:
+     http://127.0.0.1:8765/docs/mock/match-page.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Climb · match page mock</title>
+<link rel="stylesheet" href="../../style.css">
+<style>
+  /* proposed new rules (mock only) */
+  .mx-ic { display: grid; place-items: center; font: 700 11px/1 var(--display); color: var(--ink-2); }
+  .mx-tp { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, .7fr) minmax(0, .7fr); gap: 0 10px; margin-top: 12px; max-width: 720px; font-variant-numeric: tabular-nums; }
+  .mx-tp > * { padding: 7px 0; border-top: 1px solid var(--border); }
+  .mx-tp > .h { border-top: 0; padding: 0 0 4px; font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .mx-tp > .n { text-align: right; }
+  .wp-chart .wp-death.early { fill: var(--surface); stroke: var(--muted); stroke-width: 2; }
+  .wp-key-early { border: 2px solid var(--muted); border-radius: 50%; }
+  .wp-chart .mx-lane { stroke: var(--axis); stroke-dasharray: 3 4; }
+  .mx-narrow { display: none; }
+  .mx-coach { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .mx-states { margin-top: 48px; padding-top: 16px; border-top: 1px dashed var(--border-2); }
+  .mx-states li { margin: 6px 0; }
+  @media (max-width: 640px) {
+    .mx-wide { display: none; }
+    .mx-narrow { display: block; }
+    .mx-narrow .tick { font-size: 10px !important; }
+    .big-delta { font-size: 24px; }
+    .match-head .mh-actions { width: 100%; }
+    .match-head .big-delta { justify-items: start; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-in"><a class="brand" href="#">Climb</a>
+  <nav class="nav"><a href="#">Overview</a><a href="#">Coach</a><a href="#" aria-current="page">Matches</a><a href="#">Heroes</a><a href="#">Friends</a></nav></div></header>
+<main class="view">
+
+  <!-- 1. Header: result, rank pts, the facts as a number line, then at most 3 tags -->
+  <a href="#" class="back">← Matches</a>
+  <div class="page-head match-head">
+    <div class="ident"><span class="hero-ic mx-ic" style="width:56px;height:56px">PX</span>
+      <div><div class="rank-name">Paradox <span class="loss">Loss</span></div>
+        <div class="muted small num-line"><span>Thu Dec 10, 10:09 PM</span><span>42m</span><span>Ranked</span><span>you Mystic 6</span><span>lobby <b class="ink">Sentinel 6</b></span></div></div>
+    </div>
+    <div class="mh-actions"><div class="big-delta"><span class="neg">−24</span><span class="muted small">rank pts</span></div></div>
+  </div>
+  <div class="plq-row"><button type="button" class="plq plq-bad">Thrown</button><button type="button" class="plq">Unstoppable</button><button type="button" class="plq">Lane-bully</button></div>
+
+  <!-- 2. Key figures: farm leads; early deaths are context (never red); rules kept -->
+  <div class="ledger">
+    <div class="fig"><div class="fig-v neg">3,480</div><div class="t-label">Farm at 9:00 <button class="src src-yours" type="button">Your games</button></div><div class="t-sub">usual 3,910 · −430</div></div>
+    <div class="fig"><div class="fig-v neg">−596</div><div class="t-label">Vs lane at 9:00 <button class="src src-yours" type="button">Your games</button></div><div class="t-sub">3,480 vs 4,076</div></div>
+    <div class="fig"><div class="fig-v">1,581</div><div class="t-label">Souls lost &lt; 10:00 <button class="src src-model" type="button">Trained model</button></div><div class="t-sub">2 deaths</div></div>
+    <div class="fig"><div class="fig-v">5/7</div><div class="t-label">Rules kept <button class="src src-ranks" type="button">Rank data</button></div><div class="t-sub">✗ Alone · ✗ Bank</div></div>
+  </div>
+
+  <!-- 3. Farm by source at 9:00 (the Coach tab's farm ledger, for this game) -->
+  <section class="ov-sec">
+    <header class="sh"><div class="sh-k"><span>Farm · 9:00 vs your lane</span></div></header>
+    <div class="ledger">
+      <div class="fig"><div class="fig-v neg">−320</div><div class="t-label">Lane creeps</div><div class="t-sub">2,019 vs 2,339</div></div>
+      <div class="fig"><div class="fig-v">+60</div><div class="t-label">Jungle camps</div><div class="t-sub">941 vs 881</div></div>
+      <div class="fig"><div class="fig-v neg">−336</div><div class="t-label">Boxes</div><div class="t-sub">520 vs 856</div></div>
+      <div class="fig"><div class="fig-v">71%</div><div class="t-label">Creeps last-hit</div><div class="t-sub">lane 76%</div></div>
+    </div>
+  </section>
+
+  <!-- 4. Win chance: the chart, then the three turning points as a figure table -->
+  <section class="ov-sec">
+    <header class="sh"><div class="sh-k"><span>Win chance · how it swung</span></div><div class="sh-row"><button class="src src-model" type="button">Trained model</button></div></header>
+    <div class="chart wp-chart mx-wide"><svg viewBox="0 0 720 220" role="img" aria-label="Your team's win chance over the match"><line class="grid" x1="64" x2="706" y1="190" y2="190"/><text class="tick" style="font-size:11px" x="59" y="194" text-anchor="end">0%</text><line class="grid" x1="64" x2="706" y1="146" y2="146"/><text class="tick" style="font-size:11px" x="59" y="150" text-anchor="end">25%</text><line class="axis" x1="64" x2="706" y1="102" y2="102"/><text class="tick" style="font-size:11px" x="59" y="106" text-anchor="end">50%</text><line class="grid" x1="64" x2="706" y1="58" y2="58"/><text class="tick" style="font-size:11px" x="59" y="62" text-anchor="end">75%</text><line class="grid" x1="64" x2="706" y1="14" y2="14"/><text class="tick" style="font-size:11px" x="59" y="18" text-anchor="end">100%</text><text class="tick" style="font-size:11px" x="64" y="214" text-anchor="middle">0m</text><text class="tick" style="font-size:11px" x="140.42857142857144" y="214" text-anchor="middle">5m</text><text class="tick" style="font-size:11px" x="216.85714285714286" y="214" text-anchor="middle">10m</text><text class="tick" style="font-size:11px" x="293.2857142857143" y="214" text-anchor="middle">15m</text><text class="tick" style="font-size:11px" x="369.7142857142857" y="214" text-anchor="middle">20m</text><text class="tick" style="font-size:11px" x="446.14285714285717" y="214" text-anchor="middle">25m</text><text class="tick" style="font-size:11px" x="522.5714285714286" y="214" text-anchor="middle">30m</text><text class="tick" style="font-size:11px" x="599" y="214" text-anchor="middle">35m</text><text class="tick" style="font-size:11px" x="675.4285714285714" y="214" text-anchor="middle">40m</text><line class="mx-lane" x1="216.85714285714286" x2="216.85714285714286" y1="14" y2="190"/><rect class="swing" x="247.4" y="14" width="45.9" height="176"/><rect class="swing" x="293.3" y="14" width="76.4" height="176"/><rect class="swing" x="522.6" y="14" width="76.4" height="176"/><path class="line" d="M64.0,102.0L109.9,98.5L155.7,93.2L201.6,102.0L247.4,86.2L293.3,29.8L369.7,77.4L446.1,66.8L522.6,82.6L599.0,137.2L675.4,154.8L706.0,190.0"/><circle class="wp-death early" cx="150.6" cy="93.8" r="4"/><circle class="wp-death early" cx="191.4" cy="100.0" r="4"/><circle class="wp-death" cx="481.8" cy="74.2" r="4"/><circle class="wp-death" cx="545.5" cy="99.0" r="4"/><circle class="wp-death" cx="588.8" cy="129.9" r="4"/><circle class="wp-death" cx="639.8" cy="146.6" r="4"/></svg></div>
+<div class="chart wp-chart mx-narrow"><svg viewBox="0 0 360 200" role="img" aria-label="Your team's win chance over the match"><line class="grid" x1="34" x2="354" y1="178" y2="178"/><text class="tick" style="font-size:10px" x="29" y="182" text-anchor="end">0%</text><line class="grid" x1="34" x2="354" y1="136" y2="136"/><text class="tick" style="font-size:10px" x="29" y="140" text-anchor="end">25%</text><line class="axis" x1="34" x2="354" y1="94" y2="94"/><text class="tick" style="font-size:10px" x="29" y="98" text-anchor="end">50%</text><line class="grid" x1="34" x2="354" y1="52" y2="52"/><text class="tick" style="font-size:10px" x="29" y="56" text-anchor="end">75%</text><line class="grid" x1="34" x2="354" y1="10" y2="10"/><text class="tick" style="font-size:10px" x="29" y="14" text-anchor="end">100%</text><text class="tick" style="font-size:10px" x="34" y="194" text-anchor="middle">0m</text><text class="tick" style="font-size:10px" x="110.19047619047619" y="194" text-anchor="middle">10m</text><text class="tick" style="font-size:10px" x="186.38095238095238" y="194" text-anchor="middle">20m</text><text class="tick" style="font-size:10px" x="262.57142857142856" y="194" text-anchor="middle">30m</text><text class="tick" style="font-size:10px" x="338.76190476190476" y="194" text-anchor="middle">40m</text><line class="mx-lane" x1="110.19047619047619" x2="110.19047619047619" y1="10" y2="178"/><rect class="swing" x="125.4" y="10" width="22.9" height="168"/><rect class="swing" x="148.3" y="10" width="38.1" height="168"/><rect class="swing" x="262.6" y="10" width="38.1" height="168"/><path class="line" d="M34.0,94.0L56.9,90.6L79.7,85.6L102.6,94.0L125.4,78.9L148.3,25.1L186.4,70.5L224.5,60.4L262.6,75.5L300.7,127.6L338.8,144.4L354.0,178.0"/><circle class="wp-death early" cx="77.2" cy="86.2" r="4"/><circle class="wp-death early" cx="97.5" cy="92.1" r="4"/><circle class="wp-death" cx="242.3" cy="67.5" r="4"/><circle class="wp-death" cx="274.0" cy="91.1" r="4"/><circle class="wp-death" cx="295.6" cy="120.7" r="4"/><circle class="wp-death" cx="321.0" cy="136.6" r="4"/></svg></div>
+    <p class="muted small" style="margin:6px 0 0"><span class="key wp-key-swing"></span> swings · <span class="key wp-key-death"></span> death · <span class="key wp-key-early"></span> death before 10:00</p>
+    <div class="mx-tp">
+      <span class="h">Swing</span><span class="h n">Win chance</span><span class="h n">Change</span><span class="h n">Deaths</span><span class="h n">Obj</span>
+      <span>12:00–15:00</span><span class="n">59 → 91%</span><b class="n pos">+32%</b><span class="n">0</span><span class="n">3–0</span>
+      <span>15:00–20:00</span><span class="n">91 → 64%</span><b class="n neg">−27%</b><span class="n">0</span><span class="n">2–3</span>
+      <span>30:00–35:00</span><span class="n">61 → 30%</span><b class="n neg">−31%</b><span class="n">1</span><span class="n">0–1</span>
+    </div>
+  </section>
+
+  <!-- 5. Scoreboard (unchanged markup; heal / obj / impact hide under 900px as today) -->
+  <section class="ov-sec">
+    <header class="sh"><div class="sh-k"><span>Scoreboard</span></div><div class="sh-row"><button class="src src-yours" type="button">Your games</button></div></header>
+    <section class="card flush scoreboard">
+      <div class="team"><div class="team-h"><b>Your team <span class="muted small">avg Sentinel 5</span></b><span class="loss">Lost</span></div>
+        <div class="sb sb-h"><span>Hero</span><span class="n">K/D/A</span><span class="n">Souls</span><span class="n">Damage</span><span class="n hide-s">Heal</span><span class="n hide-s">Obj</span><span class="hide-s">Impact</span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">SE</span><span><span class="sb-name"><b>Seven</b> <span class="tag">MVP 3</span></span><span class="sb-sub"><span>8 games · 63%</span></span></span></span><span class="n">6<span class="sl">/</span>7<span class="sl">/</span>15</span><span class="n">65.0k</span><span class="n">62.5k</span><span class="n hide-s">3.1k</span><span class="n hide-s">9.8k</span><span class="hide-s"><span class="ibar"><span style="width:62%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">DR</span><span><span class="sb-name"><b>Drifter</b></span><span class="sb-sub"><span>23 games · 30%</span><span class="ptag">Loses a lot on it</span></span></span></span><span class="n">4<span class="sl">/</span>11<span class="sl">/</span>12</span><span class="n">47.4k</span><span class="n">37.5k</span><span class="n hide-s">1.2k</span><span class="n hide-s">4.0k</span><span class="hide-s"><span class="ibar"><span class="lo" style="width:36%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">HO</span><span><span class="sb-name"><b>Holliday</b></span><span class="sb-sub"><span>14 games · 36%</span></span></span></span><span class="n">3<span class="sl">/</span>5<span class="sl">/</span>12</span><span class="n">47.1k</span><span class="n">29.6k</span><span class="n hide-s">0.8k</span><span class="n hide-s">6.2k</span><span class="hide-s"><span class="ibar"><span style="width:45%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">GR</span><span><span class="sb-name"><b>Graves</b></span><span class="sb-sub"><span>31 games · 52%</span></span></span></span><span class="n">2<span class="sl">/</span>9<span class="sl">/</span>14</span><span class="n">46.9k</span><span class="n">41.5k</span><span class="n hide-s">5.5k</span><span class="n hide-s">3.3k</span><span class="hide-s"><span class="ibar"><span style="width:48%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">BB</span><span><span class="sb-name"><b>Bebop</b></span><span class="sb-sub"><span>138 games · 47%</span><span class="ptag ptag-main">Main</span></span></span></span><span class="n">8<span class="sl">/</span>6<span class="sl">/</span>5</span><span class="n">45.7k</span><span class="n">24.1k</span><span class="n hide-s">0.4k</span><span class="n hide-s">2.0k</span><span class="hide-s"><span class="ibar"><span style="width:41%"></span></span></span></div>
+        <div class="sb you"><span class="mh"><span class="hero-ic mx-ic">PX</span><span><span class="sb-name"><b>Paradox</b> <span class="you-tag">You</span></span><span class="sb-sub"><span>140 games · 44%</span><span class="ptag ptag-main">Main</span></span></span></span><span class="n">12<span class="sl">/</span>6<span class="sl">/</span>5</span><span class="n">43.7k</span><span class="n">44.8k</span><span class="n hide-s">0.9k</span><span class="n hide-s">5.1k</span><span class="hide-s"><span class="ibar"><span style="width:58%"></span></span></span></div>
+      </div>
+      <div class="team"><div class="team-h"><b>Enemy team <span class="muted small">avg Mystic 2</span></b><span class="win">Won</span></div>
+        <div class="sb sb-h"><span>Hero</span><span class="n">K/D/A</span><span class="n">Souls</span><span class="n">Damage</span><span class="n hide-s">Heal</span><span class="n hide-s">Obj</span><span class="hide-s">Impact</span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">LG</span><span><span class="sb-name"><b>Lady Geist</b> <span class="first">★ MVP</span></span><span class="sb-sub"><span>10 games · 70%</span></span></span></span><span class="n">8<span class="sl">/</span>7<span class="sl">/</span>12</span><span class="n">68.6k</span><span class="n">71.8k</span><span class="n hide-s">6.0k</span><span class="n hide-s">12.1k</span><span class="hide-s"><span class="ibar"><span class="hi" style="width:72%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">WA</span><span><span class="sb-name"><b>Warden</b></span><span class="sb-sub"><span>13 games · 69%</span></span></span></span><span class="n">8<span class="sl">/</span>5<span class="sl">/</span>10</span><span class="n">64.5k</span><span class="n">29.3k</span><span class="n hide-s">1.0k</span><span class="n hide-s">8.8k</span><span class="hide-s"><span class="ibar"><span style="width:50%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">HZ</span><span><span class="sb-name"><b>Haze</b> <span class="tag">MVP 2</span></span><span class="sb-sub"><span>42 games · 62%</span><span class="ptag">Wins a lot on it</span></span></span></span><span class="n">15<span class="sl">/</span>7<span class="sl">/</span>10</span><span class="n">61.6k</span><span class="n">50.8k</span><span class="n hide-s">0.2k</span><span class="n hide-s">4.4k</span><span class="hide-s"><span class="ibar"><span class="hi" style="width:66%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">LA</span><span><span class="sb-name"><b>Lash</b></span><span class="sb-sub"><span>36 games · 67%</span></span></span></span><span class="n">8<span class="sl">/</span>5<span class="sl">/</span>14</span><span class="n">60.8k</span><span class="n">39.0k</span><span class="n hide-s">0.6k</span><span class="n hide-s">5.0k</span><span class="hide-s"><span class="ibar"><span style="width:55%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">KE</span><span><span class="sb-name"><b>Kelvin</b></span><span class="sb-sub"><span>11 games · 55%</span></span></span></span><span class="n">4<span class="sl">/</span>3<span class="sl">/</span>16</span><span class="n">52.5k</span><span class="n">10.0k</span><span class="n hide-s">22.4k</span><span class="n hide-s">2.6k</span><span class="hide-s"><span class="ibar"><span style="width:47%"></span></span></span></div>
+        <div class="sb"><span class="mh"><span class="hero-ic mx-ic">MG</span><span><span class="sb-name"><b>McGinnis</b></span><span class="sb-sub"><span>71 games · 51%</span><span class="ptag ptag-main">Main</span></span></span></span><span class="n">1<span class="sl">/</span>8<span class="sl">/</span>10</span><span class="n">50.3k</span><span class="n">28.4k</span><span class="n hide-s">1.4k</span><span class="n hide-s">7.7k</span><span class="hide-s"><span class="ibar"><span style="width:40%"></span></span></span></div>
+      </div>
+    </section>
+  </section>
+
+  <!-- 6. AI coach: moved last, one row until asked; its output is unchanged -->
+  <section class="ov-sec">
+    <header class="sh"><div class="sh-k"><span>AI coach</span></div></header>
+    <div class="mx-coach"><span class="muted small">Gemini · ~15 s</span><button type="button" class="btn">Coach me</button></div>
+  </section>
+
+  <!-- Mock only, not part of the page: how the header reads in the other states -->
+  <section class="mx-states small">
+    <div class="t-label">Mock only · header in other states</div>
+    <ul class="plain muted">
+      <li><b class="ink">Placement game:</b> <span class="num-line" style="display:inline-flex"><span>Ranked</span><span>placement game</span></span>, rank pts “—”</li>
+      <li><b class="ink">Unranked mode:</b> <span class="num-line" style="display:inline-flex"><span>Unranked</span><span>lobby Sentinel 6</span></span>, no rank pts block</li>
+      <li><b class="ink">Short game (&lt; 9:00) or no detail:</b> farm figures show “—”, ledger keeps its 4 slots</li>
+      <li><b class="ink">&lt; 5 games on the hero:</b> farm sub reads “usual from 5 games” instead of a gap</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
