@@ -970,7 +970,10 @@
   const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
   /* -> a plain object; JSON.stringify of it is the user message. opts: heroName, items (compact),
-     tierName, ladder (rankLadder result at 20 min, optional), yourTier. */
+     tierName, ladder (rankLadder result at 20 min, optional), yourTier.
+     No Climb role (Carried / Dragged down…) and no team-impact score or rank: impact cannot tell wins
+     from losses (AUC 0.49, see "grounded reads"), so the coach would be reading noise. g only supplies
+     the neutral team shares and tags (Healer, Frontline…), which tell the coach what kind of game it was. */
   function debriefBrief(m, L, D, g, perf, opts) {
     const o = Object.assign({ heroName: id => 'Hero ' + id, items: {}, tierName: t => 'Tier ' + t, ladder: null, yourTier: 0 }, opts);
     const me = D.players.find(p => p.acct === (L.p[L.me][15] || null)) || D.players.find(p => p.items);
@@ -1008,10 +1011,6 @@
       },
       you: {
         k_d_a: `${m.k}/${m.d}/${m.a}`, souls: m.souls, last_hits: m.lh,
-        climb_role: g ? ROLE_LABEL[g.role] : null,
-        climb_role_meaning: g ? ROLE_NOTE[g.role] : null,
-        impact_vs_average_teammate: g ? Math.round(g.impact * 100) / 100 : null,
-        impact_rank_on_team: g ? `${g.teamRank} of ${g.teamSize}` : null,
         share_vs_average_teammate: g ? Object.fromEntries(Object.entries(g.r).map(([k, v]) => [k, Math.round(v * 100) + '%'])) : null,
         tags: g ? g.tags.map(t => TAG2_LABEL[t]) : [],
         accuracy_pct: L.p[L.me][14] || null,
@@ -1057,7 +1056,9 @@
     '- Use ONLY facts in the brief. Every point must cite at least one number or time from it.',
     '- Never invent hero abilities, item effects, map details or patch facts. Only name items and heroes that appear in the brief.',
     '- Zones are coarse ("enemy half, east side"); do not claim more precision than that.',
-    '- Prefer the pattern that cost the most: early deaths, souls falling behind lane opponents, late core items, dying fast (low seconds_to_die = caught out).',
+    '- Start with farm: your_souls vs lane_opponents_avg_souls at 9:00 in economy_timeline, and farm_souls_by_12min_vs_lane in vs_your_usual_on_this_hero (0 = your usual, below 0 = less than your usual). Then late core items, then dying fast (low seconds_to_die = caught out).',
+    '- Judge farm against the player\'s own usual on this hero, not against a carry. A support or tank can trail lane opponents and still have played well; say so if the brief shows it.',
+    '- Deaths before 9:00 are context, never the main fix: mention them only to explain lost farm.',
     '- If the player played well, say so plainly, then give the one thing that would have made it better.',
     '- "fix" is one concrete thing to do next game, phrased as an instruction.',
     '- Plain words, no hype, no emojis. Short.',
@@ -1590,7 +1591,9 @@
     return out;
   }
 
-  /* The aggregate -> what Gemini reads. Rounded, labelled, nothing it has to compute. */
+  /* The aggregate -> what Gemini reads. Rounded, labelled, nothing it has to compute. Farm comes first
+     because it is what the coach should read first. No Climb roles (Carried / Dragged down…) and no
+     team-impact score: impact cannot tell wins from losses (AUC 0.49, see "grounded reads"). */
   function analysisBrief(agg, opts) {
     const o = Object.assign({ rankName: null, ladderGaps: [] }, opts);
     const r1 = v => v == null ? null : Math.round(v * 10) / 10;
@@ -1600,6 +1603,8 @@
     const wl = (f, x) => ({ all: f(x.all), in_wins: f(x.win), in_losses: f(x.loss) });
     return {
       sample: { games: agg.n, wins: agg.wins, losses: agg.losses, current_rank: o.rankName },
+      souls_vs_lane_opponents: agg.economy.map(e => ({ at: mmss(e.t), avg_difference: wl(r0, e.diff), games_ahead: wl(pc, e.aheadRate) })),
+      souls_gained_20_to_30_min_vs_lane_opponents: wl(r0, agg.lateSwing),
       deaths: {
         per_game: wl(r1, agg.deaths.perGame),
         before_10_min_per_game: wl(r1, agg.deaths.before10),
@@ -1609,13 +1614,8 @@
         most_common_zones: agg.deaths.zones.map(z => ({ zone: z.zone, deaths: z.n, share: pc(z.share) })),
         most_frequent_killers: agg.deaths.killers.map(k => ({ hero: k.name, kills_on_you: k.n })),
       },
-      souls_vs_lane_opponents: agg.economy.map(e => ({ at: mmss(e.t), avg_difference: wl(r0, e.diff), games_ahead: wl(pc, e.aheadRate) })),
-      souls_gained_20_to_30_min_vs_lane_opponents: wl(r0, agg.lateSwing),
       first_tier3_item_at: wl(mmss, agg.items.tier3),
       first_tier4_item_at: wl(mmss, agg.items.tier4),
-      game_roles: { note: 'Climb roles are assigned within wins (Carried, Key player, Solid win, Passenger) or losses (Couldn’t carry, Key player, Tough loss, Dragged down), so they describe your part in the result, not the result itself.',
-        counts: agg.roles.map(r => ({ role: r.label, games: r.n, of_which_wins: Math.round(r.winRate * r.n) })) },
-      impact_vs_average_teammate: wl(v => v == null ? null : Math.round(v * 100) / 100, agg.impact),
       heroes: agg.heroes.slice(0, 6).map(h => ({ hero: h.name, games: h.n, win_rate: pc(h.winRate), deaths_per_game: r1(h.deathsPerGame), deaths_before_10_per_game: r1(h.before10PerGame) })),
       biggest_gaps_vs_next_rank: o.ladderGaps,
     };
@@ -1626,7 +1626,9 @@
     'The brief is pre-computed statistics. Every number is exact; do not recompute or estimate others.',
     'Rules:',
     '- Use ONLY facts in the brief. Every pattern must cite numbers from it, ideally a wins-vs-losses contrast.',
-    '- Rank patterns by how many games they plausibly cost: the biggest win/loss contrasts first.',
+    '- Start with farm: souls_vs_lane_opponents, in wins vs losses. Then the other patterns, biggest win/loss contrasts first.',
+    '- A support or tank can trail lane opponents in souls and still win; judge farm by the wins-vs-losses contrast, not by how far behind it is.',
+    '- Deaths before 9:00 are context, never the main pattern or practice: mention them only to explain lost farm.',
     '- Never invent hero abilities, item effects, map details or patch facts.',
     '- Small samples (a hero with 1–3 games) are anecdotes; do not build a pattern on them.',
     '- "practice" is a concrete drill or habit for the next few sessions, not a platitude.',

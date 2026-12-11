@@ -275,6 +275,14 @@
     eq('brief: lobby rank named', b.match.lobby_average_rank, 'Sentinel');
     eq('brief: you marked on your team', b.your_team.filter(r => r.is_you).length, 1);
     ok('brief has no ladder unless given', !('hero_vs_ranks' in b));
+    // #5: no team-impact roles (impact AUC 0.49), farm first, early deaths only as context.
+    ok('debrief brief: no Climb role or impact score', !['climb_role', 'climb_role_meaning', 'impact_vs_average_teammate', 'impact_rank_on_team'].some(k => k in b.you));
+    ok('debrief brief: no Carried/Dragged labels anywhere', !/Carried|Dragged down|Passenger|Couldn’t carry/.test(JSON.stringify(b)));
+    ok('debrief brief: souls vs lane at 9:00', b.economy_timeline.some(e => e.at === '9:00' && e.lane_opponents_avg_souls != null));
+    ok('debrief prompt: no early-deaths preference', !/prefer[^\n]*early deaths/i.test(E.DEBRIEF_SYSTEM));
+    ok('debrief prompt: deaths before 9:00 are context', /deaths before 9:00 are context, never the main fix/i.test(E.DEBRIEF_SYSTEM));
+    { const first = E.DEBRIEF_SYSTEM.split('\n').find(l => /farm|early deaths|core items|seconds_to_die/i.test(l)) || '';
+      ok('debrief prompt: farm is the first pattern named', /^- Start with farm/.test(first), first); }
   }
 
   // ---------------------------------------------------------------- overall analysis
@@ -300,6 +308,15 @@
     eq('first tier-3 / tier-4 timing', [A.items.tier3.win, A.items.tier3.loss, A.items.tier4.win, A.items.tier4.loss], [600, 900, 1300, null]);
     const b = E.analysisBrief(A, { rankName: 'Sentinel 3' });
     eq('brief: tier-3 clock', b.first_tier3_item_at, { all: '12:30', in_wins: '10:00', in_losses: '15:00' });
+    // #5: no team-impact roles, farm first, early deaths only as context.
+    ok('analysis brief: no game_roles key', !('game_roles' in b));
+    ok('analysis brief: no impact score', !('impact_vs_average_teammate' in b));
+    ok('analysis brief: no Carried/Dragged labels anywhere', !/Carried|Dragged down|Passenger|Couldn’t carry/.test(JSON.stringify(b)));
+    eq('analysis brief: farm right after the sample', Object.keys(b).slice(0, 2), ['sample', 'souls_vs_lane_opponents']);
+    ok('analysis prompt: no early-deaths preference', !/prefer[^\n]*early deaths/i.test(E.ANALYSIS_SYSTEM));
+    ok('analysis prompt: deaths before 9:00 are context', /deaths before 9:00 are context/i.test(E.ANALYSIS_SYSTEM));
+    { const first = E.ANALYSIS_SYSTEM.split('\n').find(l => /farm|souls|deaths/i.test(l) && l.startsWith('- ')) || '';
+      ok('analysis prompt: farm is the first pattern named', /^- Start with farm/.test(first), first); }
     eq('empty sample', E.aggregateGames([], items).n, 0);
   }
 
