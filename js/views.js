@@ -187,7 +187,7 @@
       <div class="ledger">
         ${fig('Win rate', c.pct(M.cur.winRate), `${M.cur.wins}–${M.cur.losses}`, src('yours', `Wins ÷ games in this window (${M.cur.n} games), from your match history on deadlock-api.`))}
         ${fig('Lane won at 9:00', early.nLane ? c.pct(early.laneWon) : '—', earlyPrev && earlyPrev.nLane ? delta(early.laneWon, earlyPrev.laneWon, true) : `${early.nLane} games`, src('yours', `Games where your souls at 9:00, when the lane phase ends, were at least your lane opponents’ average, out of ${early.nLane} games in this window with match detail. Across 63,000 ranked matches, the same player wins about 12 points more often when they do.` + splitNote('lane_souls')))}
-        ${fig('≤1 death to 9:00', early.nSafe ? c.pct(early.laneSafe) : '—', earlyPrev && earlyPrev.nSafe ? delta(early.laneSafe, earlyPrev.laneSafe, null) : `${early.nSafe} games`, src('yours', `Games with at most one death before 9:00, out of ${early.nSafe} games in this window with match detail. Across 63,000 ranked matches, worth about 8 points of win rate to the same player.` + splitNote('lane_le1')))}
+        ${fig('≤1 death to 9:00', early.nSafe ? c.pct(early.laneSafe) : '—', earlyPrev && earlyPrev.nSafe ? delta(early.laneSafe, earlyPrev.laneSafe, null) : `${early.nSafe} games`, src('yours', `Games with at most one death to 9:00, out of ${early.nSafe} games in this window with match detail. Across 63,000 ranked matches, worth about 8 points of win rate to the same player.` + splitNote('lane_le1')))}
         ${fig('Deaths a game', M.cur.n ? (M.w.cur.reduce((s, m) => s + m.d, 0) / M.cur.n).toFixed(1) : '—', M.prev && M.prev.n ? `${(M.w.prev.reduce((s, m) => s + m.d, 0) / M.prev.n).toFixed(1)} before` : '', src('yours', 'Average deaths per game in this window, from your match history.'))}
       </div>
 
@@ -271,7 +271,7 @@
   /* Early deaths as neutral context (owner rule: lane deaths are never the player's fault), from Engine.earlyDeathCostSum /
      earlyDeathCostMean. Never coloured, never compared across wins and losses. Souls only when every game measured them. */
   const earlySouls = (c, x) => x.n && x.souls != null && x.measured === x.n ? c.fmtInt(x.souls) : null;
-  const earlyInfo = (c, x, what) => src('yours', `${what}: the souls you dropped on dying plus the lane farm you missed while dead, for deaths before ${clk(c.E.LANE_END)}, over ${x.n} game${x.n === 1 ? '' : 's'} with match detail.${x.measured < x.n ? ` ${x.n - x.measured} of them predate the souls-dropped count, so no souls figure.` : ''} Lane deaths are part of laning: context, not a mistake.`);
+  const earlyInfo = (c, x, what) => src('yours', `${what}: the souls you dropped on dying plus the lane farm you missed while dead, for deaths to ${clk(c.E.LANE_END)}, over ${x.n} game${x.n === 1 ? '' : 's'} with match detail.${x.measured < x.n ? ` ${x.n - x.measured} of them predate the souls-dropped count, so no souls figure.` : ''} Lane deaths are part of laning: context, not a mistake.`);
 
   /* After a session: record, the habit row and the biggest swing, once. */
   function recapCard(c) {
@@ -1523,7 +1523,7 @@
     ['9:00 · end of lane', 'The one lane checkpoint. “to 9:00” counts what happened before it (a death at 8:59 counts); “at 9:00” reads your totals at that moment.'],
     ['Lane won at 9:00', 'Games where your souls at 9:00, when the lane phase ends, were at least your lane opponents’ average.'],
     ['≤1 death to 9:00', 'Games with at most one death in the lane phase.'],
-    ['Souls lost · deaths to 9:00', 'Souls dropped on dying plus lane farm missed while dead, for deaths before 9:00. Context, not a mistake: never coloured or split by result.'],
+    ['Souls lost · deaths to 9:00', 'Souls dropped on dying plus lane farm missed while dead, for deaths to 9:00. Context, not a mistake: never coloured or split by result.'],
     ['Rulebook · focus', 'Seven rules proven on 63,000 ranked matches to raise win rate for the same player, checked ✓ or ✗ every game. Your focus is the one to train now; mastered at ' + E.FOCUS_GRAD[0] + ' of your last ' + E.FOCUS_GRAD[1] + '.'],
     ['Worth', 'How many points of win rate keeping a rule is worth at your rank, measured within the same players.'],
     ['Won with it · Lost without it', 'How often you won when you kept a rule, and lost when you broke it.'],
