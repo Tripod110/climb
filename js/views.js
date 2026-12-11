@@ -358,10 +358,10 @@
       const gap = worst.me - worst.opp, u = P.ready ? (P.src.find(x => x.key === worst.key) || {}).gap : null;
       const usual = u == null ? '' : Math.abs(u) < E.FARM_MIN_GAP ? ` You’re usually about even here (${sgnN(c, u)}), so this game was unusual.`
         : u < 0 ? ` You’re usually ${sgnN(c, u)} here, so this is your pattern.` : ` You’re usually ${sgnN(c, u)} here, so this game was the exception.`;
-      line = `Biggest gap: <b>${c.esc(worst.label.toLowerCase())}</b>, ${gapHtml(c, gap)} souls against your lane opponents by ${clk(f.t)}.${usual}`;
-    } else line = `No source where you trailed your lane opponents by ${E.FARM_MIN_GAP}+ souls by ${clk(f.t)}.`;
+      line = `Biggest gap: <b>${c.esc(worst.label.toLowerCase())}</b>, ${gapHtml(c, gap)} souls against your lane opponents at ${clk(f.t)}.${usual}`;
+    } else line = `No source where you trailed your lane opponents by ${E.FARM_MIN_GAP}+ souls at ${clk(f.t)}.`;
     const me = D.players.find(p => p.items), early = me ? (me.deaths || []).filter(d => d[0] < f.t).length : null;
-    const eff = f.eff.me == null ? '' : `<p class="muted small">Lane creeps last-hit by ${clk(f.t)}, of those you could reach: you ${Math.round(f.eff.me * 100)}%${f.eff.opp != null ? `, lane opponents ${Math.round(f.eff.opp * 100)}%` : ''}.${early != null ? ` You died ${early} time${early === 1 ? '' : 's'} before then, which costs farm too.` : ''}</p>`;
+    const eff = f.eff.me == null ? '' : `<p class="muted small">Lane creeps last-hit to ${clk(f.t)}, of those you could reach: you ${Math.round(f.eff.me * 100)}%${f.eff.opp != null ? `, lane opponents ${Math.round(f.eff.opp * 100)}%` : ''}.${early != null ? ` You died ${early} time${early === 1 ? '' : 's'} before then, which costs farm too.` : ''}</p>`;
     return `<section class="card farm-card">${head}${who}
       <p>${line}</p>
       <div class="table-wrap"><table class="tbl"><thead><tr><th>Source</th><th class="n">You</th><th class="n">Lane opponents</th><th class="n">Gap</th></tr></thead>

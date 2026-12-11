@@ -364,6 +364,12 @@
     eq('rules: three deaths 9:00–20:00 break ≤2; a 3s death breaks never caught out', [tr('mid_le2', Dr([[600, 2, 0, 0, 9], [700, 2, 0, 0, 9], [800, 2, 0, 0, 9]])), tr('mid_nocaught', Dr([[600, 2, 0, 0, 3]]))], [false, false]);
     eq('rules: mid rules need a 20-minute game', E.habitById('mid_le2').test({}, null, Object.assign(Dr([]), { dur: 1100 }), {}), null);
     eq('legacy habits are recognised, rules are not', [E.isLegacyHabit('ahead9'), E.isLegacyHabit('tier3'), E.isLegacyHabit('lane_souls')], [true, true, false]);
+    { // #14: one wording for the lane checkpoint: "to 9:00" counts what happened before it, "at 9:00" reads totals then.
+      const labs = [...E.RULES, ...E.HABITS].flatMap(h => [h.label, h.short]).concat(Object.values(E.MATCH_TAGS).map(t => t[3])).filter(Boolean);
+      eq('lane labels say "to 9:00" / "at 9:00", never "before" / "by"', labs.filter(l => /\b(before|by) 9:00/.test(l)), []);
+      eq('checkpoint labels pinned', [E.habitById('lane_le1').label, E.habitById('early0').label, E.habitById('cs9').short.replace(/^\d+/, 'N'), E.habitById('creeps9').short, E.MATCH_TAGS.rough[3]],
+        ['At most 1 death to 9:00', 'No deaths to 9:00', 'N CS at 9:00', '80% of creeps to 9:00', '3+ deaths to 9:00']);
+    }
     eq('renamed habit ids (12:00 -> 9:00) still resolve for saved goals', ['ahead12', 'cs12', 'jungle12', 'creeps12'].map(id => [E.isLegacyHabit(id), (E.habitById(id) || {}).id]), [[true, 'ahead9'], [true, 'cs9'], [true, 'jungle9'], [true, 'creeps9']]);
 
     const goal = { habit: 'early0', start: 1000 + 20, baseline: { rate: 0.3, n: 30 } };
