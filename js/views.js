@@ -64,7 +64,7 @@
       <section class="welcome">
         <div class="brand-xl">Climb</div>
         <h1>Find out what's holding your rank back.</h1>
-        <p class="lede">Your Deadlock matches, read for you: whether you're improving, which games you carried, and how each of your heroes compares with players at every rank from Initiate to Eternus.</p>
+        <p class="lede">Your Deadlock matches, read for you: whether you're improving, how your farm measures up against your lane, and how each of your heroes compares with players at every rank from Initiate to Eternus.</p>
         <form id="acct-form" class="acct-form" autocomplete="off">
           <label for="acct-in" class="sr">Steam profile, SteamID or name</label>
           <input id="acct-in" type="text" placeholder="Steam profile URL, SteamID or name" value="${c.esc(s ? s.q : '')}" spellcheck="false">

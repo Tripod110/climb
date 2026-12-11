@@ -199,26 +199,28 @@
       return { v: E.LOBBY_V, me: 0, p, dur: dur || 1800, win: won ? 0 : 1 };
     };
     const carry = E.gameRole(lobby(pl(0, 50000, 14, 2, 10, 50000), true), true);
-    eq('carried: won as team #1 by a distance', [carry.role, carry.teamRank], ['carried', 1]);
+    eq('team #1 by a distance: rank 1 of 6', [carry.teamRank, carry.teamSize], [1, 6]);
+    ok('no verdict role on a game (#11)', !('role' in carry), Object.keys(carry));
     ok('carry tags', ['farm', 'dmg', 'kills', 'survivor'].every(t => carry.tags.includes(t)), carry.tags);
-    eq('lonewolf: same game lost', E.gameRole(lobby(pl(0, 50000, 14, 2, 10, 50000), false), false).role, 'lonewolf');
     const drag = E.gameRole(lobby(pl(0, 18000, 1, 12, 3, 9000), false), false);
-    eq('dragged: lost at the bottom of the team', [drag.role, drag.teamRank], ['dragged', 6]);
+    eq('bottom of the team: rank 6 of 6', drag.teamRank, 6);
     ok('fed tag', drag.tags.includes('fed'), drag.tags);
-    eq('passenger: won at the bottom', E.gameRole(lobby(pl(0, 18000, 1, 12, 3, 9000), true), true).role, 'passenger');
-    eq('Valve MVP counts as key player', E.gameRole(lobby(pl(0, 30000, 5, 5, 8, 25000, { 12: 2 }), true), true).role, 'key');
+    eq('Valve MVP 2 is a tag, not 1st in the lobby', E.gameRole(lobby(pl(0, 30000, 5, 5, 8, 25000, { 12: 2 }), true), true).tags.includes('mvp2'), true);
     eq('Valve MVP #1 = 1st in the lobby', [E.gameRole(lobby(pl(0, 30000, 5, 5, 8, 25000, { 12: 1 }), true), true).lobbyFirst,
       E.gameRole(lobby(pl(0, 30000, 5, 5, 8, 25000, { 12: 2 }), true), true).lobbyFirst], [true, false]);
-    {
-      const spread = lobby(pl(0, 30000, 5, 5, 8, 25000), true);
-      [40000, 36000, 26000, 22000, 20000].forEach((souls, j) => { spread.p[j + 1][1] = souls; });
-      eq('middle of the team, won: solid', E.gameRole(spread, true).role, 'solid');
-    }
     ok('short win = stomp', E.gameRole(lobby(pl(0, 29000, 5, 5, 7, 24000), true, 1000), true).tags.includes('stomp'));
-    eq('old lobby shape: no role', E.gameRole({ me: 0, p: [[0, 1, 1, 1, 1, 1, 1]] }, true), null);
+    eq('old lobby shape: no read', E.gameRole({ me: 0, p: [[0, 1, 1, 1, 1, 1, 1]] }, true), null);
     const sum = E.roleSummary([{ id: 1, won: true }, { id: 2, won: false }, { id: 3, won: true }],
       { 1: lobby(pl(0, 50000, 14, 2, 10, 50000), true), 2: lobby(pl(0, 18000, 1, 12, 3, 9000), false) });
-    eq('role summary counts only v2 lobbies', [sum.n, sum.counts.carried, sum.counts.dragged, sum.carry, sum.dragged], [2, 1, 1, 0.5, 0.5]);
+    eq('role summary counts only v2 lobbies', [sum.n, sum.mvp], [2, 0]);
+    eq('role summary: no verdict counts or rates (#11)', Object.keys(sum).sort(), ['impact', 'mvp', 'n']);
+    eq('verdict label maps are gone (#11)', [E.ROLE_LABEL, E.ROLE_NOTE], [undefined, undefined]);
+    if (typeof require === 'function') {
+      // screens: the landing lede and page description no longer promise "which games you carried"
+      const fs = require('fs'), path = require('path'), read = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
+      const shown = read('views.js') + read('../index.html');
+      ok('screens: no "games you carried" and no verdict words (#11)', !/games you carried|Carried|Key player|Solid win|Passenger|Couldn’t carry|Tough loss|Dragged/.test(shown));
+    }
   }
 
   // ---------------------------------------------------------------- rank ladder
@@ -277,7 +279,7 @@
     ok('brief has no ladder unless given', !('hero_vs_ranks' in b));
     // #5: no team-impact roles (impact AUC 0.49), farm first, early deaths only as context.
     ok('debrief brief: no Climb role or impact score', !['climb_role', 'climb_role_meaning', 'impact_vs_average_teammate', 'impact_rank_on_team'].some(k => k in b.you));
-    ok('debrief brief: no Carried/Dragged labels anywhere', !/Carried|Dragged down|Passenger|Couldn’t carry/.test(JSON.stringify(b)));
+    ok('debrief brief: no Carried/Dragged labels anywhere', !/Carried|Dragged|Passenger|Couldn’t carry/.test(JSON.stringify(b)));
     ok('debrief brief: souls vs lane at 9:00', b.economy_timeline.some(e => e.at === '9:00' && e.lane_opponents_avg_souls != null));
     ok('debrief prompt: no early-deaths preference', !/prefer[^\n]*early deaths/i.test(E.DEBRIEF_SYSTEM));
     ok('debrief prompt: deaths before 9:00 are context', /deaths before 9:00 are context, never the main fix/i.test(E.DEBRIEF_SYSTEM));
@@ -311,7 +313,7 @@
     // #5: no team-impact roles, farm first, early deaths only as context.
     ok('analysis brief: no game_roles key', !('game_roles' in b));
     ok('analysis brief: no impact score', !('impact_vs_average_teammate' in b));
-    ok('analysis brief: no Carried/Dragged labels anywhere', !/Carried|Dragged down|Passenger|Couldn’t carry/.test(JSON.stringify(b)));
+    ok('analysis brief: no Carried/Dragged labels anywhere', !/Carried|Dragged|Passenger|Couldn’t carry/.test(JSON.stringify(b)));
     eq('analysis brief: farm right after the sample', Object.keys(b).slice(0, 2), ['sample', 'souls_vs_lane_opponents']);
     ok('analysis prompt: no early-deaths preference', !/prefer[^\n]*early deaths/i.test(E.ANALYSIS_SYSTEM));
     ok('analysis prompt: deaths before 9:00 are context', /deaths before 9:00 are context/i.test(E.ANALYSIS_SYSTEM));
@@ -681,7 +683,8 @@
     const t2 = ids({ m: { won: false, dur: 1100 }, L: mk({ 1: 15000, 3: 12, 2: 1, 5: 8000 }) });
     eq('tags: a rough loss: fed, starved, stomped', ['fed', 'starved', 'stomped'].every(k => t2.includes(k)) && !t2.includes('farmer'), true);
     const quiet = mk({ 1: 22000, 2: 1, 4: 3, 5: 9000, 8: 0, 14: 20 }), loud = mk({ 1: 60000, 2: 1, 4: 3, 5: 9000, 8: 0, 14: 20 });
-    eq('tags: passenger only when you were the lobby best at nothing', [ids({ m: { won: true, dur: 1800 }, L: quiet }).includes('passenger'), ids({ m: { won: true, dur: 1800 }, L: loud }).includes('passenger')], [true, false]);
+    eq('tags: no Passenger tag, even for a quiet win low on the team (#11)', ['passenger' in E.MATCH_TAGS, ids({ m: { won: true, dur: 1800 }, L: quiet }).includes('passenger'), ids({ m: { won: true, dur: 1800 }, L: loud }).includes('passenger')], [false, false, false]);
+    ok('tags: no verdict words in any tag label or note (#11)', !/Carried|Key player|Solid win|Passenger|Couldn’t carry|Tough loss|Dragged/.test(JSON.stringify(E.MATCH_TAGS) + JSON.stringify(E.TAG2_LABEL)));
     eq('tags: glass cannon = top-2 damage and top-2 deaths', ids({ m: { won: false, dur: 1800 }, L: mk({ 5: 50000, 3: 11 }) }).includes('glass'), true);
     eq('tags: form', [ids({ m: { won: true, dur: 1800 }, form: 1.2 }), ids({ m: { won: true, dur: 1800 }, form: -1.4 })], [['onfire'], ['offday']]);
     eq('tags: comeback / thrown from the win-chance timeline', [ids({ m: { won: true, dur: 1800 }, wp: [{ p: 0.5 }, { p: 0.2 }, { p: 0.9 }] }), ids({ m: { won: false, dur: 1800 }, wp: [{ p: 0.5 }, { p: 0.8 }, { p: 0.1 }] })], [['comeback'], ['thrown']]);
