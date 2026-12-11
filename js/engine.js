@@ -374,7 +374,12 @@
      (1.74). Steps per game = OUTLOOK_DRIFT + OUTLOOK_STEP × (2 × win rate − 1). OUTLOOK_DRIFT is the climb Season 1 players
      had even at 50% (demotion shields stop some drops); Season 2 has fewer shields, so refit it once Season 2 has games.
      OUTLOOK_BAND: the middle 60% of real outcomes around the guess, in steps. Clamped to Initiate 1 .. Eternus 6. */
-  const LANE_END = 540;   // the laning phase ends at 9:00 in the game (owner, 2026-11-07)
+  /* LANE_END: the one early-game checkpoint (#3). The laning phase ends at 9:00 in the game (owner, 2026-11-07),
+     so every "early" number reads it: early deaths count d[0] < LANE_END (a death at 8:59 counts, 9:00 doesn't),
+     lane and farm comparisons read the last snapshot at or before it. Before #3 deaths used 10:00 and farm 12:00,
+     so the player saw three different moments. 9:00 is also where the proven lane rule (lane_souls, +12.3 win-rate
+     points on 63k matches) is read, and the win model already separates games there (AUC 0.72 at 9:00, 0.75 at 12:00). */
+  const LANE_END = 540;
   const RANK_PROJ_AT = [20, 50, 100];
   const OUTLOOK_N = 40, OUTLOOK_K = 20, OUTLOOK_DRIFT = 0.0345, OUTLOOK_STEP = 0.0921;
   const OUTLOOK_BAND = {"20":[-0.94,1.31],"50":[-1.73,1.58],"100":[-2.68,2.08]};
@@ -1095,7 +1100,7 @@
      measured before the outcome is decided (the focus habits). */
 
   /* Early-game rates over a set of games (needs match detail): the two habits that split the
-     user's wins from losses most cleanly. -> { n, ahead12, clean10, nAhead, nClean } */
+     user's wins from losses most cleanly. -> { laneWon, nLane, laneSafe, nSafe } */
   function earlyRates(entries, items) {
     const rate = id => {
       const r = habitResults(habitById(id), entries, items).filter(x => x.pass != null);
@@ -1183,7 +1188,7 @@
     const h = habitById(habitId || 'early0');
     const rows = entries.filter(e => e.D && e.D.players.some(p => p.acct === friendAcct));
     const pass = acct => rows.map(e => { const D = asPlayer(e.D, acct); return D ? h.test(e.m, e.L, D, items) : null; }).filter(x => x != null);
-    const early = acct => mean(rows.map(e => { const p = e.D.players.find(x => x.acct === acct); return p ? (p.deaths || []).filter(d => d[0] < 600).length : 0; }));
+    const early = acct => mean(rows.map(e => { const p = e.D.players.find(x => x.acct === acct); return p ? (p.deaths || []).filter(d => d[0] < LANE_END).length : 0; }));
     let firstMe = 0, firstThem = 0;
     for (const e of rows.filter(r => !r.m.won)) {
       const a = e.D.players.find(x => x.acct === myAcct), b = e.D.players.find(x => x.acct === friendAcct);
@@ -1203,21 +1208,21 @@
      (2026-10-26), caught-out deaths over the whole game split wins 55/36 but before 15:00 they
      didn't (48/52), because losing teams get picked off late. Shared "squad rules" were dropped
      too: a friend's early deaths and caught-outs barely moved your result; yours did.
-     row: { v, id, t, won, team: [[acct, hero, earlyDeaths, ahead12 (1/0/null), caught15 (1/0),
+     row: { v, id, t, won, team: [[acct, hero, earlyDeaths (before LANE_END), ahead9 (1/0/null), caught15 (1/0),
      winChanceLostToDeaths (0–1, null without the model), worstDeath: [cost, t, killerHero] | null], ...] } */
-  const SQUAD_V = 1;
+  const SQUAD_V = 2;   // 2: early deaths and 'ahead' read at LANE_END (9:00), not 10:00 / 12:00 (#3); v1 rows rebuild once
   const SQUAD_DAYS = 90;
   const CAUGHT_BEFORE_S = 900;
   function squadRow(D, m, W) {
     const me = D && D.players.find(p => p.items);
     if (!me) return null;
-    const ahead = habitById('ahead12');
+    const ahead = habitById('ahead9');
     const team = D.players.filter(p => p.team === me.team && p.acct).map(p => {
       const seat = asPlayer(D, p.acct);
       const a = seat ? ahead.test(m, null, seat, null) : null;
       const costs = W && W.death && seat ? deathCosts(seat, W) : null;
       const worst = costs && costs.length ? costs.reduce((b, x) => x.total > b.total ? x : b) : null;
-      return [p.acct, p.hero, (p.deaths || []).filter(d => d[0] < 600).length, a == null ? null : a ? 1 : 0,
+      return [p.acct, p.hero, (p.deaths || []).filter(d => d[0] < LANE_END).length, a == null ? null : a ? 1 : 0,
         (p.deaths || []).some(d => d[0] < CAUGHT_BEFORE_S && d[4] > 0 && d[4] <= FAST_DEATH_S) ? 1 : 0,
         costs ? Math.round(costs.reduce((s, x) => s + x.total, 0) * 1000) / 1000 : null,
         worst ? [Math.round(worst.total * 1000) / 1000, worst.t, worst.killerHero] : null];
@@ -1315,8 +1320,8 @@
      metrics: { id, label, me, them, better: 'me'|'them'|null } (rates 0–1; cost: lower is better).
      split: in your shared games, your team's win rate when the trailing player passed vs missed. */
   const SCORE_METRICS = [
-    { id: 'early0', label: 'No deaths before 10:00', get: s => s[2] === 0 ? 1 : 0, how: 'Play the first 10 minutes for zero deaths: back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase past your guardian.' },
-    { id: 'ahead12', label: 'Ahead of your lane at 12:00', get: s => s[3], how: 'Last-hit and deny every wave you can, take the urn and jungle camps between waves, and don’t trade health for kills that aren’t there.' },
+    { id: 'early0', label: 'No deaths before 9:00', get: s => s[2] === 0 ? 1 : 0, how: 'Play the laning phase (to 9:00) for zero deaths: back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase past your guardian.' },
+    { id: 'ahead9', label: 'Ahead of your lane at 9:00', get: s => s[3], how: 'Last-hit and deny every wave you can, take the urn and jungle camps between waves, and don’t trade health for kills that aren’t there.' },
     { id: 'caught15', label: 'Not caught out before 15:00', get: s => s[4] ? 0 : 1, how: 'Before 15:00 don’t walk alone into fog on the enemy half; move with a teammate or stay where your lane can see you.' },
   ];
   const PLAN_GAP = 0.1;
@@ -1498,8 +1503,8 @@
      summary instead of N match briefs. entries: [{ m, L, D }] (normalized match, v2 lobby,
      compactMatchDetail). items: compactItems map, for tier lookups. Every number the Coach tab
      shows comes from this, AI or not. */
-  const PHASES = [[0, 600, '0–10 min'], [600, 1200, '10–20 min'], [1200, 1800, '20–30 min'], [1800, Infinity, '30+ min']];
-  const ECON_TIMES = [360, 720, 1200];
+  const PHASES = [[0, LANE_END, '0–9 min'], [LANE_END, 1200, '9–20 min'], [1200, 1800, '20–30 min'], [1800, Infinity, '30+ min']];
+  const ECON_TIMES = [360, LANE_END, 1200];
   const FAST_DEATH_S = 5;
 
   function aggregateGames(entries, items, heroName) {
@@ -1531,7 +1536,7 @@
       // deaths
       const ds = me.deaths || [];
       push(deathsPerGame, won, ds.length);
-      push(early, won, ds.filter(d => d[0] < 600).length);
+      push(early, won, ds.filter(d => d[0] < LANE_END).length);
       push(fast, won, ds.filter(d => d[4] > 0 && d[4] <= FAST_DEATH_S).length);
       PHASES.forEach(([a, b], i) => { if (D.dur > a) push(phase[i], won, ds.filter(d => d[0] >= a && d[0] < b).length); });
       for (const [, slot, x, y, ttk] of ds) {
@@ -1568,13 +1573,13 @@
       // per hero
       if (!heroes.has(m.hero)) heroes.set(m.hero, { hero: m.hero, n: 0, w: 0, deaths: 0, early: 0 });
       const h = heroes.get(m.hero);
-      h.n++; if (won) h.w++; h.deaths += ds.length; h.early += ds.filter(d => d[0] < 600).length;
+      h.n++; if (won) h.w++; h.deaths += ds.length; h.early += ds.filter(d => d[0] < LANE_END).length;
     }
 
     const top = (map, k) => [...map].sort((a, b) => b[1] - a[1]).slice(0, k);
     Object.assign(out, {
       deaths: {
-        perGame: fin(deathsPerGame), before10: fin(early), fast: fin(fast),
+        perGame: fin(deathsPerGame), before9: fin(early), fast: fin(fast),
         fastShare: deathTotal ? fastTotal / deathTotal : null,
         byPhase: PHASES.map(([, , label], i) => Object.assign({ label }, fin(phase[i]))),
         zones: top(zones, 4).map(([zone, n]) => ({ zone, n, share: n / deathTotal })),
@@ -1586,7 +1591,7 @@
       items: { tier3: fin(t3), tier4: fin(t4) },
       roles: Object.entries(roles).filter(([, r]) => r.n).map(([role, r]) => ({ role, label: ROLE_LABEL[role], n: r.n, winRate: r.w / r.n })),
       impact: fin(impact),
-      heroes: [...heroes.values()].sort((a, b) => b.n - a.n).map(h => Object.assign(h, { name: hn(h.hero), winRate: h.w / h.n, deathsPerGame: h.deaths / h.n, before10PerGame: h.early / h.n })),
+      heroes: [...heroes.values()].sort((a, b) => b.n - a.n).map(h => Object.assign(h, { name: hn(h.hero), winRate: h.w / h.n, deathsPerGame: h.deaths / h.n, before9PerGame: h.early / h.n })),
     });
     return out;
   }
@@ -1607,7 +1612,7 @@
       souls_gained_20_to_30_min_vs_lane_opponents: wl(r0, agg.lateSwing),
       deaths: {
         per_game: wl(r1, agg.deaths.perGame),
-        before_10_min_per_game: wl(r1, agg.deaths.before10),
+        before_9_min_per_game: wl(r1, agg.deaths.before9),
         caught_out_per_game: Object.assign(wl(r1, agg.deaths.fast), { note: `deaths where you died within ${FAST_DEATH_S}s of taking damage` }),
         share_of_deaths_caught_out: pc(agg.deaths.fastShare),
         per_game_by_phase: agg.deaths.byPhase.map(p => ({ phase: p.label, all: r1(p.all), in_wins: r1(p.win), in_losses: r1(p.loss) })),
@@ -1616,7 +1621,7 @@
       },
       first_tier3_item_at: wl(mmss, agg.items.tier3),
       first_tier4_item_at: wl(mmss, agg.items.tier4),
-      heroes: agg.heroes.slice(0, 6).map(h => ({ hero: h.name, games: h.n, win_rate: pc(h.winRate), deaths_per_game: r1(h.deathsPerGame), deaths_before_10_per_game: r1(h.before10PerGame) })),
+      heroes: agg.heroes.slice(0, 6).map(h => ({ hero: h.name, games: h.n, win_rate: pc(h.winRate), deaths_per_game: r1(h.deathsPerGame), deaths_before_9_per_game: r1(h.before9PerGame) })),
       biggest_gaps_vs_next_rank: o.ladderGaps,
     };
   }
@@ -1686,7 +1691,7 @@
      every player. It does NOT say which camp or box was taken or when, so this compares totals by
      source and never claims anything about individual spawns. Needs DETAIL_V 4 snapshots (12 columns). */
   const FARM_SRC = [['lane', 'Lane creeps', 6], ['camps', 'Jungle camps', 7], ['boxes', 'Boxes & breakables', 9]];
-  const FARM_T = 720;                 // the 12:00 checkpoint every farm number is read at
+  const FARM_T = LANE_END;            // farm is read at the end of the lane (9:00), the same moment as lane_souls (#3)
   const FARM_MIN_GAMES = 8, FARM_MIN_GAP = 150;   // games for a profile; souls a gap needs to count as real
   const hasFarm = s => s && s.length >= 12;
   function farmAt(D, t) {
@@ -1701,8 +1706,8 @@
       src: FARM_SRC.map(([key, label, i]) => ({ key, label, me: a[i], opp: avg(i) })),
       eff: { me: eff(a), opp: opps.length ? mean(opps.map(eff).filter(x => x != null)) : null } };
   }
-  /* Farm for the form score: your lane + camp + box souls at 12:00 over your lane opponents' average.
-     Null without detail, a game shorter than 12:00, or no lane opponent to compare with. */
+  /* Farm for the form score: your lane + camp + box souls at FARM_T (9:00) over your lane opponents' average.
+     Null without detail, a game shorter than 9:00, or no lane opponent to compare with. */
   function farmRatio(D) {
     const f = D && D.v === DETAIL_V ? farmAt(D) : null;
     if (!f || !f.nOpp) return null;
@@ -1753,7 +1758,7 @@
     });
     return rows.length ? rows : null;
   }
-  /* Your habits across games: per source, your souls minus your lane opponents' at 12:00, averaged.
+  /* Your habits across games: per source, your souls minus your lane opponents' at FARM_T (9:00), averaged.
      A gap is only called when it is at least FARM_MIN_GAP souls AND has the same sign in both halves
      of your games. entries: [{ m, L, D }] oldest first. */
   function farmProfile(entries) {
@@ -1778,7 +1783,7 @@
      9:00 team position (all) and, stricter, the same 15:00 one (lo): the real effect sits between. Every one
      helped in every rank band, on 89%+ of heroes and in both halves of the players. Bands: cal (placement),
      b1 Initiate-Seeker, b2 Acolyte-Sentinel, b3 Mystic-Ritualist, b4 Emissary-Oracle, b5 Phantom-Eternus. */
-  const LANE_T = 540, MID_T = 1200;
+  const MID_T = 1200;
   const lobbyAt = (D, t, i) => D.players.map(p => { const s = snapAtT(p, t); return s && s.length > i ? s[i] : null; }).filter(x => x != null);
   const PROVEN = {
     lane_souls: { all: 0.123, lo: null, bands: { cal: 0.115, b1: 0.145, b2: 0.132, b3: 0.113, b4: 0.11, b5: 0.127 } },
@@ -1799,17 +1804,17 @@
   }
   const RULES = [
     { id: 'lane_souls', label: 'Win your lane: souls ≥ your lane opponents at 9:00', short: 'Win your lane', how: 'Last-hit and deny every wave, take the jungle camps and boxes between waves, and only trade when it costs them more than you.',
-      test: (m, L, D) => { const me = meOf(D); if (!me || D.dur < LANE_T) return null;
-        const opp = D.players.filter(p => p.team !== me.team && p.lane === me.lane && me.lane).map(p => snapAtT(p, LANE_T)).filter(Boolean), mine = snapAtT(me, LANE_T);
+      test: (m, L, D) => { const me = meOf(D); if (!me || D.dur < LANE_END) return null;
+        const opp = D.players.filter(p => p.team !== me.team && p.lane === me.lane && me.lane).map(p => snapAtT(p, LANE_END)).filter(Boolean), mine = snapAtT(me, LANE_END);
         return mine && opp.length ? mine[1] >= mean(opp.map(q => q[1])) : null; } },
     { id: 'lane_le1', label: 'At most 1 death before 9:00', short: '≤1 death in lane', how: 'Back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase past your guardian.',
-      test: (m, L, D) => { const d = deathsIn(D, 0, LANE_T); return d ? d.length <= 1 : null; } },
+      test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length <= 1 : null; } },
     { id: 'mid_le2', label: 'At most 2 deaths from 9:00 to 20:00', short: '≤2 mid-game deaths', how: 'Fight with your team, not ahead of it; leave a fight that has turned before you’re the last one in it.',
-      test: (m, L, D) => { if (!D || D.dur < MID_T) return null; const d = deathsIn(D, LANE_T, MID_T); return d ? d.length <= 2 : null; } },
+      test: (m, L, D) => { if (!D || D.dur < MID_T) return null; const d = deathsIn(D, LANE_END, MID_T); return d ? d.length <= 2 : null; } },
     { id: 'mid_nolone', label: 'No lone deaths 9:00–20:00 (nobody else died within 10s)', short: 'Don’t die alone', how: 'A death in a fight can be a trade; a death on your own is free for them. Don’t farm or walk alone where the enemy can reach you unseen.',
       test: (m, L, D) => { const me = meOf(D); if (!me || D.dur < MID_T) return null;
         const others = D.players.filter(p => p !== me).flatMap(p => (p.deaths || []).map(d => d[0]));
-        return !(me.deaths || []).some(d => d[0] >= LANE_T && d[0] < MID_T && !others.some(t => Math.abs(t - d[0]) <= 10)); } },
+        return !(me.deaths || []).some(d => d[0] >= LANE_END && d[0] < MID_T && !others.some(t => Math.abs(t - d[0]) <= 10)); } },
     { id: 'mid_obj', label: 'Objective damage by 20:00 ≥ the lobby average', short: 'Hit objectives', how: 'When a fight is won or a wave is pushed, turn it into guardian, walker or shrine damage before going back to farm.',
       test: (m, L, D) => { const me = meOf(D); if (!me || D.dur < MID_T) return null; const all = lobbyAt(D, MID_T, 12), s = snapAtT(me, MID_T);
         return s && s.length > 12 && all.length > 1 ? s[12] >= mean(all) : null; } },
@@ -1820,29 +1825,35 @@
       test: (m, L, D) => { if (!D || D.dur < MID_T) return null; const d = deathsIn(D, 0, MID_T); return d ? !d.some(x => x[4] > 0 && x[4] <= FAST_DEATH_S) : null; } },
   ];
   /* Habits Climb offered before the rulebook. Kept so Friends' scorecard and past focuses still read; never offered. */
-  const LEGACY_HABIT = { early0: 'lane_le1', early1: 'lane_le1', ahead12: 'lane_souls', cs12: 'lane_souls', jungle12: 'lane_souls', creeps12: 'lane_souls', nocatch: 'mid_nocaught', rate: 'mid_le2', late2: 'mid_le2', tier3: null, tier4: null };
+  const LEGACY_HABIT = { early0: 'lane_le1', early1: 'lane_le1', ahead9: 'lane_souls', cs9: 'lane_souls', jungle9: 'lane_souls', creeps9: 'lane_souls', nocatch: 'mid_nocaught', rate: 'mid_le2', late2: 'mid_le2', tier3: null, tier4: null };
+  /* Habit ids renamed when their checkpoint moved from 12:00 to LANE_END (#3). Focus goals and history saved
+     in localStorage keep the old id, so habitById / isLegacyHabit read them through this map. */
+  const HABIT_RENAMED = { ahead12: 'ahead9', cs12: 'cs9', jungle12: 'jungle9', creeps12: 'creeps9' };
+  const habitIdOf = id => Object.prototype.hasOwnProperty.call(HABIT_RENAMED, id) ? HABIT_RENAMED[id] : id;
+  /* cs9: the old "25 last hits by 12:00" scaled to 9:00. Lane waves arrive at a steady rate, so 25 × 9/12 = 18.75 -> 19. */
+  const CS9_MIN = 19;
 
   /* test(m, L, D, items) -> true / false / null (can't tell from this game's data). */
   const HABITS = [
-    { id: 'early0', label: 'No deaths before 10:00', short: 'No early deaths', test: (m, L, D) => { const d = deathsIn(D, 0, 600); return d ? d.length === 0 : null; } },
-    { id: 'early1', label: 'At most 1 death before 10:00', short: '≤1 early death', test: (m, L, D) => { const d = deathsIn(D, 0, 600); return d ? d.length <= 1 : null; } },
+    { id: 'early0', label: 'No deaths before 9:00', short: 'No early deaths', test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length === 0 : null; } },
+    { id: 'early1', label: 'At most 1 death before 9:00', short: '≤1 early death', test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length <= 1 : null; } },
     { id: 'nocatch', label: `Never caught out (no death within ${FAST_DEATH_S}s of taking damage)`, short: 'Never caught out', test: (m, L, D) => { const me = meOf(D); return me ? !(me.deaths || []).some(d => d[4] > 0 && d[4] <= FAST_DEATH_S) : null; } },
-    { id: 'ahead12', label: 'Ahead of your lane opponents in souls at 12:00', short: 'Ahead at 12:00', test: (m, L, D) => {
-      const me = meOf(D); if (!me || D.dur < 720) return null;
-      const opps = D.players.filter(p => p.team !== me.team && p.lane === me.lane).map(p => snapAtT(p, 720)).filter(Boolean);
-      const mine = snapAtT(me, 720); return mine && opps.length ? mine[1] > mean(opps.map(s => s[1])) : null; } },
-    { id: 'cs12', label: '25+ last hits by 12:00', short: '25 CS by 12:00', test: (m, L, D) => { const me = meOf(D); const s = me && D.dur >= 720 ? snapAtT(me, 720) : null; return s ? s[8] >= 25 : null; } },
-    { id: 'jungle12', label: 'More camp + box souls than your lane opponents at 12:00', short: 'Out-jungle lane opp', test: (m, L, D) => {
+    { id: 'ahead9', label: 'Ahead of your lane opponents in souls at 9:00', short: 'Ahead at 9:00', test: (m, L, D) => {
+      const me = meOf(D); if (!me || D.dur < LANE_END) return null;
+      const opps = D.players.filter(p => p.team !== me.team && p.lane === me.lane).map(p => snapAtT(p, LANE_END)).filter(Boolean);
+      const mine = snapAtT(me, LANE_END); return mine && opps.length ? mine[1] > mean(opps.map(s => s[1])) : null; } },
+    { id: 'cs9', label: `${CS9_MIN}+ last hits by 9:00`, short: `${CS9_MIN} CS by 9:00`, test: (m, L, D) => { const me = meOf(D); const s = me && D.dur >= LANE_END ? snapAtT(me, LANE_END) : null; return s ? s[8] >= CS9_MIN : null; } },
+    { id: 'jungle9', label: 'More camp + box souls than your lane opponents at 9:00', short: 'Out-jungle lane opp', test: (m, L, D) => {
       const f = farmAt(D); if (!f || !f.nOpp) return null;
       const j = k => f.src.filter(x => x.key === 'camps' || x.key === 'boxes').reduce((a, x) => a + x[k], 0);
       return j('me') > j('opp'); } },
-    { id: 'creeps12', label: 'Kill 80%+ of the lane creeps by 12:00', short: '80% of creeps by 12:00', test: (m, L, D) => { const f = farmAt(D); return f && f.eff.me != null ? f.eff.me >= 0.8 : null; } },
+    { id: 'creeps9', label: 'Kill 80%+ of the lane creeps by 9:00', short: '80% of creeps by 9:00', test: (m, L, D) => { const f = farmAt(D); return f && f.eff.me != null ? f.eff.me >= 0.8 : null; } },
     { id: 'tier3', label: 'First tier-3 item before 13:00', short: 'Tier 3 by 13:00', test: (m, L, D, items) => { const t = firstTierAt(D, items, 3); return t == null ? null : t < 780; } },
     { id: 'tier4', label: 'First tier-4 item before 24:00', short: 'Tier 4 by 24:00', test: (m, L, D, items) => { const t = firstTierAt(D, items, 4); return t == null || (t === Infinity && D.dur < 1440) ? null : t < 1440; } },
     { id: 'rate', label: 'Under 1.2 deaths per 10 minutes', short: '<1.2 deaths / 10 min', outcome: true, test: m => m.dur ? (m.d / (m.dur / 60)) * 10 < 1.2 : null },
     { id: 'late2', label: 'At most 2 deaths after 20:00', short: '≤2 late deaths', outcome: true, test: (m, L, D) => { if (!D || D.dur < 1500) return null; const d = deathsIn(D, 1200, Infinity); return d ? d.length <= 2 : null; } },
   ];
-  const habitById = id => RULES.find(h => h.id === id) || HABITS.find(h => h.id === id) || null;
+  const habitById = id => { const k = habitIdOf(id); return RULES.find(h => h.id === k) || HABITS.find(h => h.id === k) || null; };
 
   /* entries: [{ m, L, D }] -> [{ m, pass }] where pass is true / false / null. */
   function habitResults(habit, entries, items) {
@@ -1877,7 +1888,7 @@
     return RULES.map(h => ({ id: h.id, short: h.short, label: h.label, pass: e && e.m ? h.test(e.m, e.L, e.D, items) : null, worth: ruleWorth(h.id, badge) }));
   }
   /* A saved focus on a habit Climb no longer offers -> the rule that replaced it (or null). */
-  const isLegacyHabit = id => Object.prototype.hasOwnProperty.call(LEGACY_HABIT, id);
+  const isLegacyHabit = id => Object.prototype.hasOwnProperty.call(LEGACY_HABIT, habitIdOf(id));
 
   function focusProgress(goal, entries, items) {
     const h = habitById(goal.habit);
