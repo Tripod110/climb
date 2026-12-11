@@ -99,17 +99,24 @@
       ${fc.call === 'climbing' ? `<span>${fc.range[0]}–${fc.range[1]} games</span>${fc.next ? `<span>next <b>${nm(fc.next)}</b></span>` : ''}` : ''}</div></div>`;
   }
 
-  /* Where your rank is heading: badges after +20/+50/+100 ranked games from your win rate (Engine.rankOutlook). */
+  /* Where your rank is heading: +20/+50/+100 ranked games from your win rate (Engine.rankOutlook), deferring to the
+     verdict's direction (Engine.outlookFor, #12): a likely badge only when the two agree, otherwise just the range. */
   function projRow(c) {
-    const E = c.E, pj = E.rankOutlook(c.M.all.filter(m => m.mode === 'ranked'));
+    const E = c.E, pj = c.M.outlook;
     if (!pj) return '';
     const nm = b => c.esc(E.badgeName(b, c.tiers()));
     // "Mystic 2 – Mystic 5" reads as "Mystic 2–5" when both ends are in one tier.
-    const span = (lo, hi) => Math.floor(lo / 10) === Math.floor(hi / 10) ? `${nm(lo)}–${hi % 10}` : `${nm(lo)} – ${nm(hi)}`;
+    const span = (lo, hi) => lo === hi ? nm(lo) : Math.floor(lo / 10) === Math.floor(hi / 10) ? `${nm(lo)}–${hi % 10}` : `${nm(lo)} – ${nm(hi)}`;
     const rung = (k, b, sub, cls) => `<li class="rung ${cls || ''}"><span class="rung-k">${k}</span><img src="${c.A.rankImage(b)}" alt="" width="44" height="44"><b>${nm(b)}</b><span class="rung-r">${sub || '&nbsp;'}</span></li>`;
-    const info = src('model', `From your win rate in your last ${pj.n} ranked games (${pj.wins}–${pj.n - pj.wins}), pulled toward 50% by ${E.OUTLOOK_K} games so a hot or cold streak doesn’t run away with it. Tested on 27 players’ Season 1 games: this was the best guess. Carrying your recent pace forward was the worst, and your lobbies’ average rank didn’t help. Even at 50%, Season 1 players drifted up about ${(E.OUTLOOK_DRIFT * 50).toFixed(1)} rank steps per 50 games (demotion shields stop some drops); that drift is included and gets re-checked once Season 2 has games. The range under each badge is where 6 in 10 players with that win rate ended up.`);
-    return `<div class="proj ${pj.dir < 0 ? 'down' : 'up'}"><div class="t-label">Where your win rate takes you ${info}</div>
-      <ol class="rungs">${rung('Today', pj.now, `${c.pct(pj.wr)} adj. win rate`)}${pj.steps.map(s => rung(`in ${s.games} games`, s.badge, s.lo === s.hi ? '' : 'range ' + span(s.lo, s.hi), pj.dir < 0 ? 'neg' : '')).join('')}</ol>
+    const rangeRung = (k, s, cls) => `<li class="rung range ${cls || ''}"><span class="rung-k">${k}</span><b>${span(s.lo, s.hi)}</b><span class="rung-r">range</span></li>`;
+    const neg = pj.dir === -1 ? 'neg' : '';
+    const how = pj.agrees ? 'It agrees with the verdict above, so the likely badge is shown.'
+      : `The verdict above sets the direction. On its own this fit ${pj.modelDir > 0 ? 'points up' : pj.modelDir < 0 ? 'points down' : 'is flat'}, so only the ranges are shown.`;
+    const info = src('model', `From your win rate in your last ${pj.n} ranked games (${pj.wins}–${pj.n - pj.wins}), pulled toward 50% by ${E.OUTLOOK_K} games so a hot or cold streak doesn’t run away with it. Tested on 27 players’ Season 1 games: this was the best guess. Carrying your recent pace forward was the worst, and your lobbies’ average rank didn’t help. Even at 50%, Season 1 players drifted up about ${(E.OUTLOOK_DRIFT * 50).toFixed(1)} rank steps per 50 games (demotion shields stop some drops); that drift is included. Re-checked on 261,000 Season 2 players: it still beats guessing no change, but later in the season win rate predicts less, so treat it as rough. The range under each badge is where 6 in 10 players with that win rate ended up. ${how}`);
+    return `<div class="proj ${pj.dir === 1 ? 'up' : pj.dir === -1 ? 'down' : 'flat'}"><div class="t-label">Where your win rate takes you ${info}</div>
+      <ol class="rungs">${rung('Today', pj.now, `${c.pct(pj.wr)} adj. win rate`)}${pj.steps.map(s => s.badge != null
+        ? rung(`in ${s.games} games`, s.badge, s.lo === s.hi ? '' : 'range ' + span(s.lo, s.hi), neg)
+        : rangeRung(`in ${s.games} games`, s, neg)).join('')}</ol>
       ${pj.tierUp && pj.tierUp.games <= 300 ? `<div class="muted small num-line"><span><b>${nm(pj.tierUp.badge)}</b> in ~${pj.tierUp.games} games</span></div>` : ''}</div>`;
   }
 

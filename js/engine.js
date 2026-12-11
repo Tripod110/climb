@@ -398,7 +398,13 @@
      worst guess (off by 2.44 steps after 50 games, vs 2.14 for "no change"); the lobbies' average rank didn't help (if anything
      it pointed the wrong way); your win rate over the last OUTLOOK_N ranked games, pulled toward 50% by OUTLOOK_K games, was best
      (1.74). Steps per game = OUTLOOK_DRIFT + OUTLOOK_STEP × (2 × win rate − 1). OUTLOOK_DRIFT is the climb Season 1 players
-     had even at 50% (demotion shields stop some drops); Season 2 has fewer shields, so refit it once Season 2 has games.
+     had even at 50% (demotion shields stop some drops).
+     Season 2 re-check (#12, model/outlook.py, 2026-12-11, 261k players with 15+ ranked games): pooled, the same form
+     refits to DRIFT 0.047 / STEP 0.067 and beats "no change" (2.12 vs 2.88 steps off after 50 games), but it does not
+     hold through the season: after a player's 80th Season 2 game win rate barely predicts (STEP 0.004) while everyone
+     still climbs ~0.03 steps a game. A new constant pair would point nearly every player up, so these Season 1
+     constants stay until a Season 2 model with a games-into-season term replaces them. Overview never shows this
+     fit's direction against the verdict (outlookFor).
      OUTLOOK_BAND: the middle 60% of real outcomes around the guess, in steps. Clamped to Initiate 1 .. Eternus 6. */
   /* LANE_END: the one early-game checkpoint (#3). The laning phase ends at 9:00 in the game (owner, 2026-11-07),
      so every "early" number reads it: early deaths count d[0] < LANE_END (a death at 8:59 counts, 9:00 doesn't),
@@ -425,6 +431,25 @@
     const nt = Math.floor(now / 10) + 1;
     const tierUp = per > 0 && nt <= TOP_TIER ? { badge: nt * 10 + 1, games: Math.ceil((ladder(nt * 10 + 1) - L0) / per) } : null;
     return { n, wins, wr, per, now, steps, tierUp, dir: per > 0.005 ? 1 : per < -0.005 ? -1 : 0 };
+  }
+
+  /* One direction on Overview (#12): the verdict owns it. verdict() only moves off 'holding' when a signal clears
+     its own standard error, so it is the more careful of the two; the outlook's drift is a population fit that can
+     point up for a player whose own games say slipping. headlineDir(v): improving 1, holding 0, slipping -1,
+     unknown or no verdict null. */
+  const HEADLINE_DIR = { improving: 1, holding: 0, slipping: -1 };
+  const headlineDir = v => (v && v.call in HEADLINE_DIR ? HEADLINE_DIR[v.call] : null);
+
+  /* rankOutlook made to defer to the headline. pj: rankOutlook(...) or null; dir: headlineDir(v).
+     The outlook keeps its ranges (a spread of where players like you ended up is not a direction), but its midpoint
+     badges and the tier-up line are a direction, so they show only when the fit's own sign agrees with the headline.
+     dir is the headline's (views colour from it); modelDir is the fit's own sign, kept for the info text. */
+  function outlookFor(pj, dir) {
+    if (!pj) return null;
+    const d = dir == null ? null : dir, agrees = d != null && pj.dir === d;
+    return { ...pj, modelDir: pj.dir, dir: d, agrees,
+      steps: pj.steps.map(s => ({ ...s, badge: agrees ? s.badge : null })),
+      tierUp: agrees && d === 1 ? pj.tierUp : null };
   }
 
   /* The rank you played at in each match, for the Matches list and the match page. A ranked game: its own badge
@@ -2042,6 +2067,7 @@
     ACCOUNT_ID, MIN_HERO_GAMES, COMPARE_N, TIER_NAMES,
     ladder, normalizeMatch, normalizeHistory, matchFromMeta, mergeAdded, compactLobby, lobbyStats, perfScores, classify,
     seasonOf, sessionOf, windowsFor, summarize, rankUnit, verdict, NOISE_Z, VERDICT_MIN_N, rankSeries, heroBreakdown, badgeName,
+    headlineDir, outlookFor,
   };
   root.Engine = Engine;
   if (typeof module === 'object' && module.exports) module.exports = Engine;
