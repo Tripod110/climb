@@ -470,7 +470,7 @@
     unstoppable: ['Unstoppable', 'good', 86, '5+ kills in a row without dying'],
     hardcarry: ['Hard-Carry', 'good', 80, 'Won as your team’s clear #1 by impact (1.3+ of an average teammate)'],
     best: ['Career-Best', 'good', 76, 'More souls than any of your 10+ earlier games on this hero'],
-    fed: ['Fed', 'bad', 72, '10+ deaths, or the most in the lobby with 8+'],
+    fed: ['Feeding', 'bad', 72, '10+ deaths, or the most in the lobby with 8+'],
     glass: ['Glass-Cannon', 'neutral', 66, 'Top-2 damage and top-2 deaths in the lobby'],
     onfire: ['On-Fire', 'good', 62, 'Form +1.0 or better: a clearly better game than your usual on this hero'],
     lonewolf: ['Lone-Wolf', 'good', 60, 'Lost, but your team’s clear #1 by impact'],
@@ -765,7 +765,7 @@
   const TAG2_LABEL = {
     mvp1: 'MVP', mvp2: '2nd MVP', mvp3: '3rd MVP', farm: 'Top farmer', dmg: 'Top damage',
     kills: 'Most kills', play: 'Playmaker', obj: 'Objective focus', heal: 'Healer', tank: 'Frontline',
-    survivor: 'Survivor', fed: 'Fed', stomp: 'Stomp', stomped: 'Stomped', long: 'Marathon',
+    survivor: 'Survivor', fed: 'Feeding', stomp: 'Stomp', stomped: 'Stomped', long: 'Marathon',
   };
 
   /* The read on one game: your share of your own team ("#2 of 6") and any number of tags. Needs a
@@ -1285,7 +1285,7 @@
      metrics: { id, label, me, them, better: 'me'|'them'|null } (rates 0–1; cost: lower is better).
      split: in your shared games, your team's win rate when the trailing player passed vs missed. */
   const SCORE_METRICS = [
-    { id: 'early0', label: 'No deaths before 9:00', get: s => s[2] === 0 ? 1 : 0, how: 'Play the laning phase (to 9:00) for zero deaths: back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase past your guardian.' },
+    { id: 'early0', label: 'No deaths before 9:00', get: s => s[2] === 0 ? 1 : 0, how: 'Play the laning phase (to 9:00) for zero deaths: back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase under their guardian.' },
     { id: 'ahead9', label: 'Ahead of your lane at 9:00', get: s => s[3], how: 'Last-hit and deny every wave you can, take the urn and jungle camps between waves, and don’t trade health for kills that aren’t there.' },
     { id: 'caught15', label: 'Not caught out before 15:00', get: s => s[4] ? 0 : 1, how: 'Before 15:00 don’t walk alone into fog on the enemy half; move with a teammate or stay where your lane can see you.' },
   ];
@@ -1770,7 +1770,7 @@
       test: (m, L, D) => { const me = meOf(D); if (!me || D.dur < LANE_END) return null;
         const opp = D.players.filter(p => p.team !== me.team && p.lane === me.lane && me.lane).map(p => snapAtT(p, LANE_END)).filter(Boolean), mine = snapAtT(me, LANE_END);
         return mine && opp.length ? mine[1] >= mean(opp.map(q => q[1])) : null; } },
-    { id: 'lane_le1', label: 'At most 1 death before 9:00', short: '≤1 death in lane', how: 'Back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase past your guardian.',
+    { id: 'lane_le1', label: 'At most 1 death before 9:00', short: '≤1 death in lane', how: 'Back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase under their guardian.',
       test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length <= 1 : null; } },
     { id: 'mid_le2', label: 'At most 2 deaths from 9:00 to 20:00', short: '≤2 mid-game deaths', how: 'Fight with your team, not ahead of it; leave a fight that has turned before you’re the last one in it.',
       test: (m, L, D) => { if (!D || D.dur < MID_T) return null; const d = deathsIn(D, LANE_END, MID_T); return d ? d.length <= 2 : null; } },

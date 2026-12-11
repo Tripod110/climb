@@ -725,6 +725,14 @@
     eq('tags: a carry game', ['mvp', 'untouchable', 'hardcarry', 'executioner', 'playmaker', 'heavy', 'farmer', 'demolisher', 'sharp'].every(k => t1.includes(k)), true);
     eq('tags: strongest first', t1[0], 'mvp');
     eq('tags: every label is one word or two joined by a hyphen', Object.values(E.MATCH_TAGS).every(t => /^(MVP|[A-Z][a-z]+(-[A-Z][a-z]+)?)$/.test(t[0])), true);
+    eq('tags: the many-deaths tag reads Feeding (the game term), not Fed', [E.MATCH_TAGS.fed[0], E.TAG2_LABEL.fed], ['Feeding', 'Feeding']);
+    eq('tips: lane advice says under their guardian, never past your guardian',
+      [E.RULES.find(r => r.id === 'lane_le1').how.includes('don’t chase under their guardian'),
+        E.RULES.some(r => /past your guardian/.test(r.how || ''))], [true, false]);
+    if (typeof require === 'function') { // the friend scorecard tips aren't exported: check the engine source too
+      const src = require('fs').readFileSync(require('path').join(__dirname, 'engine.js'), 'utf8');
+      eq('tips: no engine tip says past your guardian', /past your guardian/.test(src), false);
+    }
     const t2 = ids({ m: { won: false, dur: 1100 }, L: mk({ 1: 15000, 3: 12, 2: 1, 5: 8000 }) });
     eq('tags: a rough loss: fed, starved, stomped', ['fed', 'starved', 'stomped'].every(k => t2.includes(k)) && !t2.includes('farmer'), true);
     const quiet = mk({ 1: 22000, 2: 1, 4: 3, 5: 9000, 8: 0, 14: 20 }), loud = mk({ 1: 60000, 2: 1, 4: 3, 5: 9000, 8: 0, 14: 20 });
