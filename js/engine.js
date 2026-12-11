@@ -398,7 +398,13 @@
      worst guess (off by 2.44 steps after 50 games, vs 2.14 for "no change"); the lobbies' average rank didn't help (if anything
      it pointed the wrong way); your win rate over the last OUTLOOK_N ranked games, pulled toward 50% by OUTLOOK_K games, was best
      (1.74). Steps per game = OUTLOOK_DRIFT + OUTLOOK_STEP × (2 × win rate − 1). OUTLOOK_DRIFT is the climb Season 1 players
-     had even at 50% (demotion shields stop some drops); Season 2 has fewer shields, so refit it once Season 2 has games.
+     had even at 50% (demotion shields stop some drops).
+     Season 2 re-check (#12, model/outlook.py, 2026-12-11, 261k players with 15+ ranked games): pooled, the same form
+     refits to DRIFT 0.047 / STEP 0.067 and beats "no change" (2.12 vs 2.88 steps off after 50 games), but it does not
+     hold through the season: after a player's 80th Season 2 game win rate barely predicts (STEP 0.004) while everyone
+     still climbs ~0.03 steps a game. A new constant pair would point nearly every player up, so these Season 1
+     constants stay until a Season 2 model with a games-into-season term replaces them. Overview never shows this
+     fit's direction against the verdict (outlookFor).
      OUTLOOK_BAND: the middle 60% of real outcomes around the guess, in steps. Clamped to Initiate 1 .. Eternus 6. */
   /* LANE_END: the one early-game checkpoint (#3). The laning phase ends at 9:00 in the game (owner, 2026-11-07),
      so every "early" number reads it: early deaths count d[0] < LANE_END (a death at 8:59 counts, 9:00 doesn't),
