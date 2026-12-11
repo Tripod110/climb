@@ -818,9 +818,15 @@
      ahead of YOUR rank by more than your own game-to-game noise. */
   const LADDER_TIERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   const LADDER_FLAT = 0.08;
+  /* Fewer games than this on a stat and it is never called behind or ahead, only 'par'. At 8
+     games a 50% rate has a binomial SE of ~0.18, so a call already needs a ~35-point gap; below
+     that the normal approximation behind "2 SE" stops holding, and a curve stat's SD (taken from
+     those same few games) is too unstable to trust. */
+  const LADDER_MIN_N = 8;
   const LADDER_METRICS = [
-    { key: 'wr', label: 'Win rate', src: 'stats', higher: true, fmt: 'pct', noLevel: true },
-    { key: 'acc', label: 'Accuracy', src: 'stats', higher: true, fmt: 'pct' },
+    // rate: a 0-1 share, so its noise is binomial (see ladderSE).
+    { key: 'wr', label: 'Win rate', src: 'stats', higher: true, fmt: 'pct', noLevel: true, rate: true },
+    { key: 'acc', label: 'Accuracy', src: 'stats', higher: true, fmt: 'pct', rate: true },
     { key: 'souls', label: 'Souls', src: 'curve', higher: true },
     { key: 'lane', label: 'Lane souls', src: 'curve', higher: true },
     { key: 'jungle', label: 'Jungle souls', src: 'curve', higher: true },
@@ -840,6 +846,19 @@
       out[r.hero_id] = { n: r.matches, wr: r.wins / r.matches, acc: shots ? r.total_shots_hit / shots : null };
     }
     return out;
+  }
+
+  /* Standard error of YOUR value on one ladder stat, or null when there's no honest one (the
+     stat is then only ever 'par'). Rates (win rate, accuracy) use the binomial SE
+     sqrt(p(1-p)/n), p = the rank's average (the "no different from them" case), n = your games:
+     accuracy is per shot, but shots in one game aren't independent, so games is the honest n.
+     Other stats use your game-to-game SD / sqrt(n). Under LADDER_MIN_N games, or a non-rate stat
+     with no SD -> null, never 0 (se = 0 called any gap at all, e.g. 41% vs 44% over 5 games). */
+  function ladderSE(M, you, ref) {
+    const n = (you && you.n) || 0;
+    if (n < LADDER_MIN_N) return null;
+    if (M.rate) return Math.sqrt(Math.max(ref * (1 - ref), 0.01) / n);
+    return you.sd != null ? you.sd / Math.sqrt(n) : null;
   }
 
   function rankLadder(hero, t, mine, tiers, yourTier) {
@@ -870,12 +889,9 @@
         const o = ladder.find(L => L.tier === tier);
         if (!o || o.v == null) return { status: null, rel: null, v: null };
         const rel = o.v ? (you.v - o.v) / o.v : 0;
-        let se;
-        if (M.key === 'wr') se = Math.sqrt(Math.max(o.v * (1 - o.v), 0.01) / Math.max(1, you.n));
-        else if (you.sd != null) se = you.sd / Math.sqrt(Math.max(1, you.n));
-        else se = 0;
+        const se = ladderSE(M, you, o.v);
         const gap = you.v - o.v;
-        const sig = Math.abs(gap) > 2 * se && Math.abs(rel) >= BENCH_REL_FLOOR;
+        const sig = se != null && Math.abs(gap) > 2 * se && Math.abs(rel) >= BENCH_REL_FLOOR;
         return { status: !sig ? 'par' : (gap > 0) === M.higher ? 'ahead' : 'behind', rel, v: o.v };
       };
       const own = versus(yourTier), next = versus(Math.min(11, yourTier + 1));
@@ -1942,7 +1958,7 @@
     aggregateGames, analysisBrief, ANALYSIS_SYSTEM, ANALYSIS_SCHEMA, FAST_DEATH_S,
     compactItems, compactMatchDetail, mapZone, debriefBrief, DEBRIEF_SYSTEM, DEBRIEF_SCHEMA,
     LOBBY_V, TAG2_LABEL, LADDER_TIERS, LADDER_METRICS,
-    parseSteamInput, lobbyImpact, gameRole, roleSummary, compactHeroStats, rankLadder,
+    parseSteamInput, lobbyImpact, gameRole, roleSummary, compactHeroStats, rankLadder, ladderSE, LADDER_MIN_N,
     BENCH_TIMES, BENCH_STATS, BENCH_MIN_PATCH, BENCH_WIDE_DAYS,
     lastBigPatch, benchWindow, compactCurve,
     ACCOUNT_ID, MIN_HERO_GAMES, COMPARE_N, TIER_NAMES,

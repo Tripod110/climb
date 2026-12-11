@@ -244,6 +244,36 @@
     eq('behind list leads with jungle', L.behind[0].key, 'jungle');
     eq('next rank (Mystic) gap named', [L.toNext[0].key, L.rows.find(r => r.key === 'jungle').next.v], ['jungle', 2000]);
     eq('missing data: null row', E.rankLadder(7, 1800, mine, tiers, 4).rows.find(r => r.key === 'souls').you, null);
+
+    // #7: a real standard error. Every rank averages 44% on win rate and accuracy.
+    const flat = {};
+    for (const t of E.LADDER_TIERS) flat[t] = { curve: curveAt({ jungle: 2000 }, 5000), stats: { 7: { n: 5000, wr: 0.44, acc: 0.44 } } };
+    const at = (n, v, curve) => E.rankLadder(7, 1200, { curve: curve || curveAt({ jungle: 2000 }, n), stats: { 7: { n, wr: v, acc: v } } }, flat, 4);
+    const st = (L2, k) => { const r = L2.rows.find(x => x.key === k); return [r.own.status, r.next.status]; };
+    eq('5 games, 41% vs 44% accuracy: par (was behind with se = 0)', st(at(5, 0.41), 'acc'), ['par', 'par']);
+    eq('5 games, 41% vs 44% win rate: par', st(at(5, 0.41), 'wr'), ['par', 'par']);
+    eq('5 games, even 10% accuracy: par (under LADDER_MIN_N)', st(at(5, 0.10), 'acc'), ['par', 'par']);
+    eq('60 games, 30% vs 44% accuracy: behind', st(at(60, 0.30), 'acc'), ['behind', 'behind']);
+    eq('60 games, 30% vs 44% win rate: behind', st(at(60, 0.30), 'wr'), ['behind', 'behind']);
+    eq('60 games, 38% vs 44%: inside 2 binomial SE (0.128), par', st(at(60, 0.38), 'acc'), ['par', 'par']);
+    eq('60 games, 58% vs 44% accuracy: ahead', st(at(60, 0.58), 'acc'), ['ahead', 'ahead']);
+    eq('binomial SE uses the rank rate and your games', Math.round(E.ladderSE({ rate: true }, { n: 60 }, 0.44) * 1e4), Math.round(Math.sqrt(0.44 * 0.56 / 60) * 1e4));
+    eq('SE: under 8 games -> none', [E.LADDER_MIN_N, E.ladderSE({ rate: true }, { n: 7 }, 0.44), E.ladderSE({}, { n: 7, sd: 100 }, 1)], [8, null, null]);
+    eq('SE: non-rate stat with no SD -> none, not 0', E.ladderSE({}, { n: 60, sd: null }, 1), null);
+    // A curve stat with no SD is never called, however big the gap.
+    const noSd = { 1200: Object.assign({ n: 60 }, ...E.BENCH_STATS.map(s => ({ [s.key]: [s.key === 'jungle' ? 500 : 100] }))) };
+    eq('curve stat without SD, 500 vs 2000 jungle: par', st(at(60, 0.44, noSd), 'jungle'), ['par', 'par']);
+    eq('curve stat with SD but 5 games: par', st(at(5, 0.44, curveAt({ jungle: 500, sd: 10 }, 5)), 'jungle'), ['par', 'par']);
+    eq('curve stat with SD and 20 games: behind', st(at(20, 0.44, curveAt({ jungle: 500, sd: 100 }, 20)), 'jungle'), ['behind', 'behind']);
+    // Eternus (11): no rank above, "next" is the Eternus average itself, and nothing throws.
+    const top = E.rankLadder(7, 1200, { curve: curveAt({ jungle: 500, sd: 100 }, 20), stats: { 7: { n: 60, wr: 0.3, acc: 0.3 } } }, flat, 11);
+    eq('Eternus: every row, next = the Eternus average', [top.rows.length, top.rows.find(r => r.key === 'acc').next.v, top.toNext.map(r => r.key).sort()], [10, 0.44, ['acc', 'jungle', 'wr']]);
+    const calib = E.rankLadder(7, 1200, { curve: curveAt({ jungle: 2000 }, 60), stats: { 7: { n: 60, wr: 0.3, acc: 0.3 } } }, flat, 0);
+    eq('calibrating (tier 0): no own verdict, next is Initiate', st(calib, 'acc'), [null, 'behind']);
+    // nextRankPlan takes no target from a par row: 5 games, every stat far off, nothing to train.
+    const thin = at(5, 0.10, curveAt({ jungle: 500, sd: 10 }, 5));
+    eq('nextRankPlan: par rows give no targets', [E.nextRankPlan(thin).gaps.length, thin.toNext.length], [0, 0]);
+    eq('nextRankPlan: 60-game gap is a target', E.nextRankPlan(at(60, 0.30, curveAt({ jungle: 500, sd: 100 }, 60))).gaps.map(g => g.key), ['jungle', 'acc']);
   }
 
   // ---------------------------------------------------------------- coach debrief
