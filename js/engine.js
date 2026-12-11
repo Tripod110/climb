@@ -8,7 +8,9 @@
    - "How you played" uses lobby-relative ratios (your souls / lobby average, etc.) so a slow
      stompy lobby and a fast scrappy one land on the same scale, and then a z-score against
      your other games on the same hero. Positive = above your usual.
-   - Result x played gives the four classes: earned / passenger / unlucky / rough.
+   - Result x played gives four internal classes: earned / passenger / unlucky / rough. Only
+     "rough" reaches the screen (as "Rough games": lost + below your usual); the other names are
+     never shown to players (#11).
    - Lobby-placement TAGS (Farmer, Damage…) are bragging rights within that one lobby and do
      not feed the classification.
    - The verdict for a window is three signals (rank points, form, consistency) and nothing
@@ -483,7 +485,6 @@
     sharp: ['Sharpshooter', 'good', 38, 'Best accuracy in the lobby'],
     frontline: ['Frontline', 'neutral', 35, 'Took the most damage in the lobby'],
     jungler: ['Jungler', 'good', 34, 'Most jungle souls in the lobby'],
-    passenger: ['Passenger', 'neutral', 32, 'Won near the bottom of your team by impact, and not the lobby’s best at anything: they carried this one'],
     stomp: ['Stomp', 'good', 30, 'Won in under 20 minutes'],
     stomped: ['Stomped', 'bad', 30, 'Lost in under 20 minutes'],
     treasure: ['Treasure-Hunter', 'neutral', 25, 'Most box + treasure souls in the lobby'],
@@ -506,7 +507,6 @@
       if (me[3] >= 10 || (most(3) && me[3] >= 8)) add('fed');
       if (g && m.won && g.teamRank === 1 && g.impact >= 1.3) add('hardcarry');
       if (g && !m.won && g.teamRank === 1 && g.impact >= 1.3) add('lonewolf');
-      if (g && m.won && g.teamRank >= g.teamSize - 1) add('passenger');
       if (most(2) && me[2] >= 8) add('executioner');
       if (rankOf(P.map(p => p[2] + p[4]), i, true) === 1) add('playmaker');
       if (most(5)) add('heavy');
@@ -551,9 +551,6 @@
       if (!m.won && Math.max(...ps) >= 0.75) add('thrown');
     }
     if (x.past && x.past.length >= 10 && m.souls > Math.max(...x.past.map(q => q.souls || 0))) add('best');
-    // Passenger only when you weren't the lobby's best at anything: Farmer + Passenger contradicts itself.
-    const STAR = ['mvp', 'hardcarry', 'executioner', 'playmaker', 'heavy', 'farmer', 'healer', 'demolisher', 'sharp', 'unstoppable', 'onfire', 'best'];
-    if (out.some(t => STAR.includes(t.id))) { const k = out.findIndex(t => t.id === 'passenger'); if (k >= 0) out.splice(k, 1); }
     return out.sort((a, b) => b.w - a.w);
   }
 
@@ -760,46 +757,22 @@
     return out;
   }
 
-  const ROLE_LABEL = {
-    carried: 'Carried', key: 'Key player', solid: 'Solid win', passenger: 'Passenger',
-    lonewolf: 'Couldn’t carry', tough: 'Tough loss', dragged: 'Dragged down',
-  };
-  const ROLE_NOTE = {
-    carried: 'Won, and you were clearly your team’s biggest impact.',
-    key: 'One of the two biggest impacts on your team, or one of Valve’s MVPs.',
-    solid: 'Won, pulling your weight in the middle of your team.',
-    passenger: 'Won, but near the bottom of your team’s impact. They carried this one.',
-    lonewolf: 'Lost, but you were clearly your team’s biggest impact.',
-    tough: 'Lost, with you in the middle of your team.',
-    dragged: 'Lost, and you were at the bottom of your team’s impact.',
-  };
   const TAG2_LABEL = {
     mvp1: 'MVP', mvp2: '2nd MVP', mvp3: '3rd MVP', farm: 'Top farmer', dmg: 'Top damage',
     kills: 'Most kills', play: 'Playmaker', obj: 'Objective focus', heal: 'Healer', tank: 'Frontline',
     survivor: 'Survivor', fed: 'Fed', stomp: 'Stomp', stomped: 'Stomped', long: 'Marathon',
   };
-  const CARRY_IMPACT = 1.3, DRAG_IMPACT = 0.8;
 
-  /* The read on one game: a role (one of ROLE_LABEL) and any number of tags. Needs a v2 lobby. */
+  /* The read on one game: your share of your own team ("#2 of 6") and any number of tags. Needs a
+     v2 lobby. No verdict word (the old Carried / Passenger roles were retired, #11): team share does
+     not predict the result (impact AUC 0.49, see "grounded reads"), and a support or tank low on the
+     team's souls can still have played well. */
   function gameRole(L, won) {
     if (!L || L.v !== LOBBY_V) return null;
     const P = L.p, i = L.me, me = P[i];
     const imp = lobbyImpact(L)[i];
     const mvp = me[12] || 0;
     const top = (col, hi) => rankOf(P.map(p => p[col]), i, hi !== false) === 1;
-    const teamDeaths = P.filter(p => p[0] === me[0]).map(p => p[3]);
-    const mostDeathsOnTeam = me[3] > 0 && me[3] >= Math.max(...teamDeaths);
-    let role;
-    if (won) {
-      role = imp.teamRank === 1 && imp.impact >= CARRY_IMPACT ? 'carried'
-        : imp.teamRank <= 2 || (mvp >= 1 && mvp <= 3) ? 'key'
-        : imp.teamRank >= imp.teamSize - 1 ? 'passenger' : 'solid';
-    } else {
-      role = imp.teamRank === 1 && imp.impact >= CARRY_IMPACT ? 'lonewolf'
-        : imp.teamRank <= 2 || (mvp >= 1 && mvp <= 3) ? 'key'
-        : imp.teamRank === imp.teamSize || imp.impact < DRAG_IMPACT || (mostDeathsOnTeam && imp.teamRank >= 4) ? 'dragged'
-        : 'tough';
-    }
     const tags = [];
     if (mvp >= 1 && mvp <= 3) tags.push('mvp' + mvp);
     if (top(1)) tags.push('farm');
@@ -817,27 +790,19 @@
     if (dur >= 45 * 60) tags.push('long');
     // lobbyFirst: Valve's own post-game MVP #1, the "1st in the lobby" shown in-game. Climb's impact
     // score is team-relative, so it doesn't rank across both teams; on 60 real games the two never agreed.
-    return { role, tags, impact: imp.impact, teamRank: imp.teamRank, teamSize: imp.teamSize, r: imp.r, mvp, lobbyFirst: mvp === 1 };
+    return { tags, impact: imp.impact, teamRank: imp.teamRank, teamSize: imp.teamSize, r: imp.r, mvp, lobbyFirst: mvp === 1 };
   }
 
-  /* Role counts and rates over a set of games, for the Overview tiles and hero cards. */
+  /* Games read, Valve MVP (top 3) games and mean team share over a set of games, for the hero cards. */
   function roleSummary(games, lobbies) {
-    const counts = Object.fromEntries(Object.keys(ROLE_LABEL).map(k => [k, 0]));
     let n = 0, impactSum = 0, mvp = 0;
     for (const m of games) {
       const g = gameRole(lobbies[m.id], m.won);
       if (!g) continue;
-      n++; counts[g.role]++; impactSum += g.impact;
+      n++; impactSum += g.impact;
       if (g.mvp >= 1 && g.mvp <= 3) mvp++;
     }
-    const rate = k => (n ? counts[k] / n : null);
-    return {
-      n, counts, mvp, impact: n ? impactSum / n : null,
-      carry: n ? (counts.carried + counts.lonewolf) / n : null,  // games you were the team's #1, won or lost
-      key: n ? (counts.carried + counts.key + counts.lonewolf) / n : null,
-      dragged: n ? (counts.dragged + counts.passenger) / n : null,
-      rate,
-    };
+    return { n, mvp, impact: n ? impactSum / n : null };
   }
 
   // ---------------------------------------------------------------- rank ladder (Heroes tab)
@@ -971,7 +936,7 @@
 
   /* -> a plain object; JSON.stringify of it is the user message. opts: heroName, items (compact),
      tierName, ladder (rankLadder result at 20 min, optional), yourTier.
-     No Climb role (Carried / Dragged down…) and no team-impact score or rank: impact cannot tell wins
+     No verdict word about your team role and no team-impact score or rank: impact cannot tell wins
      from losses (AUC 0.49, see "grounded reads"), so the coach would be reading noise. g only supplies
      the neutral team shares and tags (Healer, Frontline…), which tell the coach what kind of game it was. */
   function debriefBrief(m, L, D, g, perf, opts) {
@@ -1088,7 +1053,7 @@
 
   // ---------------------------------------------------------------- v13: grounded reads
 
-  /* Team share (the match page's "#2 of 6", replacing Carried/Dragged as a verdict) is a neutral
+  /* Team share (the match page's "#2 of 6", which replaced the old verdict words (#11)) is a neutral
      description, never good/bad. Checked 2026-10-23 on the user's last 400 games: a share of your OWN
      team's stats cannot predict the result (impact AUC 0.49; team #1 by impact won 49%, #5 won 59%),
      because the whole team wins or loses together. What does predict results is early-game play,
@@ -1519,7 +1484,6 @@
     const econ = ECON_TIMES.map(() => ({ diff: split(), ahead: split() }));
     const lateSwing = split();
     const t3 = split(), t4 = split();
-    const roles = Object.fromEntries(Object.keys(ROLE_LABEL).map(k => [k, { n: 0, w: 0 }]));
     const impact = split();
     const heroes = new Map();
 
@@ -1562,9 +1526,9 @@
       const firstTier = tier => { const x = (me.items || []).filter(([, id]) => items && items[id] && items[id][2] >= tier).sort((a, b) => a[0] - b[0])[0]; return x ? x[0] : null; };
       push(t3, won, firstTier(3));
       push(t4, won, firstTier(4));
-      // roles
+      // team share (neutral; it does not predict the result)
       const g = gameRole(L, won);
-      if (g) { roles[g.role].n++; if (won) roles[g.role].w++; push(impact, won, g.impact); }
+      if (g) push(impact, won, g.impact);
       // per hero
       if (!heroes.has(m.hero)) heroes.set(m.hero, { hero: m.hero, n: 0, w: 0, deaths: 0, early: 0 });
       const h = heroes.get(m.hero);
@@ -1584,7 +1548,6 @@
       economy: ECON_TIMES.map((t, i) => ({ t, diff: fin(econ[i].diff), aheadRate: fin(econ[i].ahead) })),
       lateSwing: fin(lateSwing),
       items: { tier3: fin(t3), tier4: fin(t4) },
-      roles: Object.entries(roles).filter(([, r]) => r.n).map(([role, r]) => ({ role, label: ROLE_LABEL[role], n: r.n, winRate: r.w / r.n })),
       impact: fin(impact),
       heroes: [...heroes.values()].sort((a, b) => b.n - a.n).map(h => Object.assign(h, { name: hn(h.hero), winRate: h.w / h.n, deathsPerGame: h.deaths / h.n, before10PerGame: h.early / h.n })),
     });
@@ -1592,7 +1555,7 @@
   }
 
   /* The aggregate -> what Gemini reads. Rounded, labelled, nothing it has to compute. Farm comes first
-     because it is what the coach should read first. No Climb roles (Carried / Dragged down…) and no
+     because it is what the coach should read first. No verdict words about your team role and no
      team-impact score: impact cannot tell wins from losses (AUC 0.49, see "grounded reads"). */
   function analysisBrief(agg, opts) {
     const o = Object.assign({ rankName: null, ladderGaps: [] }, opts);
@@ -1967,7 +1930,7 @@
     HABITS, RULES, PROVEN, LEGACY_HABIT, isLegacyHabit, ruleWorth, rankBandOf, ruleCard, RULE_MIN_GAMES, FOCUS_MIN_GAMES, FOCUS_GRAD, FOCUS_MIN_LIFT, habitById, habitResults, habitCatalog, suggestHabit, focusProgress, FOCUS_SYSTEM, focusSchema,
     aggregateGames, analysisBrief, ANALYSIS_SYSTEM, ANALYSIS_SCHEMA, FAST_DEATH_S,
     compactItems, compactMatchDetail, mapZone, debriefBrief, DEBRIEF_SYSTEM, DEBRIEF_SCHEMA,
-    LOBBY_V, ROLE_LABEL, ROLE_NOTE, TAG2_LABEL, LADDER_TIERS, LADDER_METRICS,
+    LOBBY_V, TAG2_LABEL, LADDER_TIERS, LADDER_METRICS,
     parseSteamInput, lobbyImpact, gameRole, roleSummary, compactHeroStats, rankLadder,
     BENCH_TIMES, BENCH_STATS, BENCH_MIN_PATCH, BENCH_WIDE_DAYS,
     lastBigPatch, benchWindow, compactCurve,
