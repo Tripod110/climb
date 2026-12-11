@@ -1037,9 +1037,16 @@
       ok('earlyDeathCost: neutral context, no verdict or tone field', !/good|bad|flag|tone|verdict|call/i.test(Object.keys(E.earlyDeathCost(R)).join(' ')));
       eq('earlyDeathCostMean: mean per game over games with detail; no-detail games left out',
         E.earlyDeathCostMean([{ D: R }, { D: det(S2, []) }, { D: null }, { D: det(S2, [dth(100, 10), dth(400, 20)]) }]),
-        { n: 3, souls: Math.round((205 + 0 + 650) / 3), deaths: 4 / 3 }); }
-    eq('earlyDeathCostMean: 0 games -> n 0, no number', E.earlyDeathCostMean([]), { n: 0, souls: null, deaths: null });
-    eq('earlyDeathCostMean: 1 game is that game', E.earlyDeathCostMean([det(S2, [dth(100, 10)])]), { n: 1, souls: 250, deaths: 1 });
+        { n: 3, souls: Math.round((205 + 0 + 650) / 3), deaths: 4 / 3, measured: 3 });
+      eq('earlyDeathCostSum: session total over games with detail (the recap)',
+        E.earlyDeathCostSum([{ D: R }, { D: det(S2, []) }, { D: null }, { D: det(S2, [dth(100, 10), dth(400, 20)]) }]),
+        { n: 3, souls: 205 + 0 + 650, deaths: 4, measured: 3 }); }
+    { const old = det(S2.map(s => s.slice(0, 12)), [dth(100, 10)]);
+      eq('earlyDeathCostSum: detail without the souls-lost column is counted, not measured', E.earlyDeathCostSum([old, det(S2, [dth(100, 10)])]).measured, 1);
+      eq('earlyDeathCostMean: same measured count', E.earlyDeathCostMean([old]).measured, 0); }
+    eq('earlyDeathCostSum: 0 games -> n 0, no number', E.earlyDeathCostSum([]), { n: 0, souls: null, deaths: null, measured: 0 });
+    eq('earlyDeathCostMean: 0 games -> n 0, no number', E.earlyDeathCostMean([]), { n: 0, souls: null, deaths: null, measured: 0 });
+    eq('earlyDeathCostMean: 1 game is that game', E.earlyDeathCostMean([det(S2, [dth(100, 10)])]), { n: 1, souls: 250, deaths: 1, measured: 1 });
     { const cd = E.compactMatchDetail({ duration_s: 600, players: [{ account_id: 7, player_slot: 1, team: 'Team0', items: [], stats: [],
         death_details: [{ game_time_s: 144, killer_player_slot: 8, death_pos: [0, 0, 0], time_to_kill_s: 2, death_duration_s: 8.4 }] }] }, 7);
       eq('detail keeps seconds dead (death_duration_s) as death [5]', cd.players[0].deaths[0][5], 8); }
