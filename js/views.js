@@ -632,7 +632,7 @@
 
       <section class="ov-sec">
         ${sh('Deaths')}
-        <div class="num-line deaths-line"><span><b>${A.deaths.total}</b> deaths</span><span>${A.n} games</span>${early.n ? `<span><b>${one(early.deaths)}</b> to ${clk(E.LANE_END)} a game${earlyS ? ` · <b>${earlyS}</b> souls` : ''} ${earlyInfo(c, early, 'A game')}</span>` : ''}${A.deaths.fastShare != null ? `<span><b>${c.pct(A.deaths.fastShare)}</b> caught out (≤${E.FAST_DEATH_S}s) ${src('yours', `Deaths that came within ${E.FAST_DEATH_S}s of first taking damage: no time to react or be saved.`)}</span>` : ''}</div>
+        <div class="num-line deaths-line"><span><b>${A.deaths.total}</b> deaths</span><span>${A.n} games</span>${early.n ? `<span><b>${one(early.deaths)}</b> deaths to ${clk(E.LANE_END)} a game${earlyS ? ` · <b>${earlyS}</b> souls` : ''} ${earlyInfo(c, early, 'A game')}</span>` : ''}${A.deaths.fastShare != null ? `<span><b>${c.pct(A.deaths.fastShare)}</b> caught out (≤${E.FAST_DEATH_S}s) ${src('yours', `Deaths that came within ${E.FAST_DEATH_S}s of first taking damage: no time to react or be saved.`)}</span>` : ''}</div>
         <div class="death-grid">
           <div><div class="t-label">A game, by phase · <span class="pos">wins</span> / <span class="neg">losses</span></div>
             <div class="phases">${phases.map(p => `<div class="ph"><span class="ph-l">${p.label}</span>
