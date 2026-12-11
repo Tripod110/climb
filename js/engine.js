@@ -23,8 +23,16 @@
   const SESSION_GAP_S = 2 * 3600;      // a >2h break ends a session
   const SEASON_GAP_S = 45 * 86400;     // a >45 day hole in ranked play starts a new season
   const COMPARE_N = 20;                // size of the "before" window
-  const FORM_STEP = 0.2;               // mean-score shift (in SDs) that counts as a real move
-  const ROUGH_STEP = 0.1;              // 10 points of rough-game rate
+  /* A verdict signal moves only when the change is bigger than luck would make it (see verdict()).
+     NOISE_Z = 1.96: a signal leaves "flat" by chance about 5% of the time (2.5% each way). The
+     call needs two signals to agree when two or more are known, so 20 coin-flip games call
+     Improving or Slipping well under 10% of the time (pinned by a seeded simulation in tests.js).
+     VERDICT_MIN_N = 8: below 8 games one game moves a rate by more than 12 points and the normal
+     approximation behind a standard error (n·p·(1−p) >= 2 at p = 0.5) doesn't hold, so a signal
+     with fewer than 8 games (rank: games with rank points; form/consistency: classified games)
+     says "not enough games" (dir null) instead of up or down. */
+  const NOISE_Z = 1.96;
+  const VERDICT_MIN_N = 8;
   const SD_FLOOR = 0.05;
   const Z_CAP = 3;                     // per-stat z clamp               // log-ratio SD floor so one-trick consistency can't explode z
 
@@ -242,13 +250,13 @@
   function summarize(games, perf, lobbies) {
     const q = { earned: 0, unlucky: 0, passenger: 0, rough: 0 };
     let classified = 0, scoreSum = 0, net = 0, hasDelta = 0;
-    const lobbyLadder = [];
+    const lobbyLadder = [], scores = [];
     for (const m of games) {
       const L = lobbies && lobbies[m.id];
       if (L && ladder(L.avgBadge) != null) lobbyLadder.push(ladder(L.avgBadge));
       const p = perf.get(m.id);
       const c = classify(m, p);
-      if (c) { q[c]++; classified++; scoreSum += p.score; }
+      if (c) { q[c]++; classified++; scoreSum += p.score; scores.push(p.score); }
       if (m.delta != null) { net += m.delta; hasDelta++; }
     }
     const wins = games.filter(m => m.won).length;
@@ -257,13 +265,15 @@
       winRate: games.length ? wins / games.length : null,
       net, hasDelta, q, classified,
       meanScore: classified ? scoreSum / classified : null,
+      // Sample SD of the per-game Form scores (n − 1): the spread behind form's standard error.
+      scoreSd: classified > 1 ? Math.sqrt(scores.reduce((s, x) => s + (x - scoreSum / classified) ** 2, 0) / (classified - 1)) : null,
       roughRate: classified ? q.rough / classified : null,
       lobby: lobbyLadder.length ? mean(lobbyLadder) : null,
     };
   }
 
-  /* One rank point "unit" = a typical single-game swing, so "up" means at least one game's
-     worth of net gain rather than an arbitrary constant. */
+  /* One rank point "unit" = a typical single-game swing. Over n coin-flip games the net is a sum
+     of n swings of about ±unit, so its standard error is unit·√n (see verdict()). */
   function rankUnit(ranked) {
     const xs = ranked.map(m => Math.abs(m.delta || 0)).filter(x => x > 0).sort((a, b) => a - b);
     return xs.length ? xs[Math.floor(xs.length / 2)] : 300;
@@ -275,31 +285,45 @@
      players is not slipping. */
   const TOUGHER_STEP = 3;
 
+  /* -1, 0 or 1: does `shift` clear NOISE_Z standard errors? `good` is the sign that counts as up
+     (rough games: fewer is better, so good = -1). se 0 means no spread to judge it by: flat. */
+  const beyondNoise = (shift, se, good) => !(se > 0) || Math.abs(shift) < NOISE_Z * se ? 0 : Math.sign(shift) * good;
+
+  /* Each signal is compared against its own standard error, never a fixed step:
+     - rank: net points over n ranked games vs unit·√n (n swings of about ±unit at a true 50%).
+     - form: mean Form shift vs the standard error of a mean (sd/√n, or both windows' combined
+       when there is a window before; Form is 0 for a usual game by construction otherwise).
+     - consistency: rough-game rate shift vs the pooled two-proportion (binomial) standard error.
+     A signal with fewer than VERDICT_MIN_N games has dir null ("not enough games"). */
   function verdict(cur, prev, unit) {
     const sig = (dir, text, detail) => ({ dir, text, detail });
     const signals = [];
     const lobbyShift = prev && cur.lobby != null && prev.lobby != null ? cur.lobby - prev.lobby : null;
     const tougher = lobbyShift != null && lobbyShift >= TOUGHER_STEP;
+    const enough = s => !!s && s.classified >= VERDICT_MIN_N;
 
     // 1. Rank — the outcome. Only needs the current window.
-    if (cur.hasDelta) {
-      const dir = cur.net >= unit ? 1 : cur.net <= -unit ? -1 : 0;
+    if (cur.hasDelta >= VERDICT_MIN_N) {
+      const dir = beyondNoise(cur.net, unit * Math.sqrt(cur.hasDelta), 1);
       signals.push(sig(dir, 'rank', { net: cur.net, wins: cur.wins, losses: cur.losses }));
-    } else signals.push(sig(null, 'rank', { wins: cur.wins, losses: cur.losses }));
+    } else if (cur.hasDelta) signals.push(sig(null, 'rank', { net: cur.net, wins: cur.wins, losses: cur.losses }));
+    else signals.push(sig(null, 'rank', { wins: cur.wins, losses: cur.losses }));
 
     // 2. Form — how you played vs your usual, compared with the window before.
-    if (cur.classified >= 3) {
-      const ref = prev && prev.classified >= 3 ? prev.meanScore : 0;
+    if (enough(cur)) {
+      const hasRef = enough(prev);
+      const ref = hasRef ? prev.meanScore : 0;
       const shift = cur.meanScore - ref;
-      const dir = shift >= FORM_STEP ? 1 : shift <= -FORM_STEP ? -1 : 0;
-      signals.push(sig(dir, 'form', { score: cur.meanScore, ref, shift, hasRef: !!(prev && prev.classified >= 3) }));
+      const se = Math.sqrt(cur.scoreSd ** 2 / cur.classified + (hasRef ? prev.scoreSd ** 2 / prev.classified : 0));
+      signals.push(sig(beyondNoise(shift, se, 1), 'form', { score: cur.meanScore, ref, shift, hasRef }));
     } else signals.push(sig(null, 'form', { classified: cur.classified }));
 
     // 3. Consistency — fewer rough games is improvement even before it shows as wins.
-    if (cur.classified >= 3 && prev && prev.classified >= 3) {
+    if (enough(cur) && enough(prev)) {
       const shift = cur.roughRate - prev.roughRate;
-      const dir = shift <= -ROUGH_STEP ? 1 : shift >= ROUGH_STEP ? -1 : 0;
-      signals.push(sig(dir, 'consistency', { rate: cur.roughRate, ref: prev.roughRate, rough: cur.q.rough, of: cur.classified }));
+      const p = (cur.q.rough + prev.q.rough) / (cur.classified + prev.classified);
+      const se = Math.sqrt(p * (1 - p) * (1 / cur.classified + 1 / prev.classified));
+      signals.push(sig(beyondNoise(shift, se, -1), 'consistency', { rate: cur.roughRate, ref: prev.roughRate, rough: cur.q.rough, of: cur.classified }));
     } else signals.push(sig(null, 'consistency', { rate: cur.roughRate, rough: cur.q.rough, of: cur.classified }));
 
     if (tougher) for (const s of signals) {
@@ -1947,7 +1971,7 @@
     lastBigPatch, benchWindow, compactCurve,
     ACCOUNT_ID, MIN_HERO_GAMES, COMPARE_N, TIER_NAMES,
     ladder, normalizeMatch, normalizeHistory, matchFromMeta, mergeAdded, compactLobby, lobbyStats, perfScores, classify,
-    seasonOf, sessionOf, windowsFor, summarize, rankUnit, verdict, rankSeries, heroBreakdown, badgeName,
+    seasonOf, sessionOf, windowsFor, summarize, rankUnit, verdict, NOISE_Z, VERDICT_MIN_N, rankSeries, heroBreakdown, badgeName,
   };
   root.Engine = Engine;
   if (typeof module === 'object' && module.exports) module.exports = Engine;
