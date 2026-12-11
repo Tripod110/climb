@@ -125,26 +125,107 @@
   eq('season split in halves', [ws.prev.length, ws.cur.length], [17, 17]);
 
   // ---------------------------------------------------------------- verdict
+  // Windows are 8 games: verdict signals need VERDICT_MIN_N (8) games before they move at all.
   const P = new Map();
   const mk = (id, won, score, delta) => { P.set(id, { score }); return { id, won, delta }; };
-  const good = [mk(1, true, 0.8, 400), mk(2, true, 0.5, 400), mk(3, false, 0.3, -300), mk(4, true, 0.6, 400)];
-  const bad = [mk(5, false, -0.6, -300), mk(6, false, -0.4, -300), mk(7, true, -0.5, 300), mk(8, false, 0.1, -300)];
+  const good = [mk(1, true, 0.8, 400), mk(2, true, 0.5, 400), mk(3, false, 0.3, -300), mk(4, true, 0.6, 400),
+    mk(5, true, 0.9, 400), mk(6, true, 0.4, 400), mk(7, true, 0.7, 400), mk(8, false, 0.2, -300)];
+  const bad = [mk(11, false, -0.6, -300), mk(12, false, -0.4, -300), mk(13, true, -0.5, 300), mk(14, false, 0.1, -300),
+    mk(15, false, -0.7, -300), mk(16, false, -0.3, -300), mk(17, true, -0.2, 300), mk(18, false, -0.5, -300)];
   const sg = E.summarize(good, P), sb = E.summarize(bad, P);
-  eq('summary quadrants', sg.q, { earned: 3, unlucky: 1, passenger: 0, rough: 0 });
-  eq('summary net', sg.net, 900);
+  eq('summary quadrants', sg.q, { earned: 6, unlucky: 2, passenger: 0, rough: 0 });
+  eq('summary net', sg.net, 1800);
+  near('summary score SD is the sample SD (n − 1)', E.summarize([mk(90, true, 1, 0), mk(91, true, 0, 0)], P).scoreSd, Math.SQRT1_2, 1e-12);
   eq('rank unit = median swing', E.rankUnit([{ delta: 300 }, { delta: -300 }, { delta: 410 }, { delta: 0 }]), 300);
   eq('good after bad = improving', E.verdict(sg, sb, 300).call, 'improving');
   eq('bad after good = slipping', E.verdict(sb, sg, 300).call, 'slipping');
   eq('rank up alone, form/consistency flat = holding', E.verdict(sg, sg, 300).call, 'holding');
-  const flat = E.summarize([mk(9, true, 0, 300), mk(10, false, 0, -300), mk(11, true, 0.1, 300), mk(12, false, -0.1, -300)], P);
+  const flat = E.summarize([mk(21, true, 0, 300), mk(22, false, 0, -300), mk(23, true, 0.1, 300), mk(24, false, -0.1, -300),
+    mk(25, true, 0.2, 300), mk(26, false, -0.2, -300), mk(27, true, 0, 300), mk(28, false, 0, -300)], P);
   eq('flat everything = holding', E.verdict(flat, flat, 300).call, 'holding');
   eq('nothing = unknown', E.verdict(E.summarize([], P), null, 300).call, 'unknown');
-  eq('small sample = low confidence', E.verdict(sg, sb, 300).confidence, 'low');
+  eq('8 games = medium confidence', E.verdict(sg, sb, 300).confidence, 'medium');
   eq('rank signal never claims a reason (just numbers)', Object.keys(E.verdict(sg, sb, 300).signals[0].detail), ['net', 'wins', 'losses']);
 
+  // Thin windows: under 8 games no signal calls a direction, however lopsided.
+  {
+    const three = E.summarize(good.slice(0, 3), P);
+    const v3 = E.verdict(three, sb, 300);
+    eq('3 games -> every signal dir null, call unknown, low confidence', [v3.signals.map(s => s.dir), v3.call, v3.confidence], [[null, null, null], 'unknown', 'low']);
+    eq('3 games still shows the net it has', v3.signals[0].detail.net, 500);
+    const sweep = k => E.summarize(Array.from({ length: k }, (_, x) => mk(100 + x, true, 0, 300)), P);
+    eq('7-0 sweep: rank not enough games (null)', E.verdict(sweep(7), null, 300).signals[0].dir, null);
+    eq('8-0 sweep: rank up', E.verdict(sweep(8), null, 300).signals[0].dir, 1);
+    const formOf = scores => E.summarize(scores.map((sc, x) => mk(200 + x, true, sc, 0)), P);
+    eq('7 classified games: form not enough games (null)', E.verdict(formOf([1, 1, 1, 1, 1, 1, 1]), null, 300).signals[1].dir, null);
+  }
+
+  // Rank vs its standard error, unit·√n: 20 games at ±300 need net >= 1.96·300·√20 ≈ 2630.
+  {
+    const run = (w, l, base) => E.summarize([...Array.from({ length: w }, (_, x) => mk(base + x, true, 0, 300)),
+      ...Array.from({ length: l }, (_, x) => mk(base + 50 + x, false, 0, -300))], P);
+    eq('clear 15-5 run (+3000) still calls rank up', E.verdict(run(15, 5, 300), null, 300).signals[0].dir, 1);
+    eq('5-15 run (-3000) calls rank down', E.verdict(run(5, 15, 400), null, 300).signals[0].dir, -1);
+    // The old rule called this up (net >= 1 unit); 14-6 is inside 20 games' luck.
+    eq('14-6 (+2400) is within the noise: flat', E.verdict(run(14, 6, 500), null, 300).signals[0].dir, 0);
+    eq('12-8 (+1200, old rule: up) is flat', E.verdict(run(12, 8, 600), null, 300).signals[0].dir, 0);
+  }
+
+  // Form vs the standard error of a mean. Scores alternate ±0.5 around the mean: SD 0.5345, SE 0.189,
+  // so the bar is 1.96 × 0.189 = 0.370. (The old fixed 0.2 step called both of these up.)
+  {
+    const formOf = (m, base) => E.summarize(Array.from({ length: 8 }, (_, x) => mk(base + x, true, m + (x % 2 ? -0.5 : 0.5), 0)), P);
+    eq('form +0.5 over 8 noisy games (no window before) = up', E.verdict(formOf(0.5, 700), null, 300).signals[1].dir, 1);
+    eq('form +0.3 over 8 noisy games = flat (inside 0.370)', E.verdict(formOf(0.3, 710), null, 300).signals[1].dir, 0);
+    // With a window before, both windows' spread counts: SE = √(0.189² + 0.189²) = 0.267, bar 0.524.
+    eq('form +0.5 vs a 0 window before = flat (both windows are noisy)', E.verdict(formOf(0.5, 720), formOf(0, 730), 300).signals[1].dir, 0);
+    eq('form +0.6 vs a 0 window before = up', E.verdict(formOf(0.6, 740), formOf(0, 750), 300).signals[1].dir, 1);
+    eq('form -0.6 vs a 0 window before = down', E.verdict(formOf(-0.6, 760), formOf(0, 770), 300).signals[1].dir, -1);
+  }
+
+  // Consistency vs the pooled binomial SE. 8 vs 8 games: 3/8 rough vs 0/8 -> p 3/16, SE 0.195,
+  // bar 0.383 > 0.375 = flat. 4/8 vs 0/8 -> p 1/4, SE 0.217, bar 0.424 < 0.5 = down. (Old 0.1 step: both down.)
+  {
+    const roughOf = (r, base) => E.summarize(Array.from({ length: 8 }, (_, x) => x < r ? mk(base + x, false, -0.5, 0) : mk(base + x, true, 0.5, 0)), P);
+    eq('rough 3/8 vs 0/8 = flat (inside the noise)', E.verdict(roughOf(3, 800), roughOf(0, 810), 300).signals[2].dir, 0);
+    eq('rough 4/8 vs 0/8 = down', E.verdict(roughOf(4, 820), roughOf(0, 830), 300).signals[2].dir, -1);
+    eq('rough 0/8 vs 4/8 = up', E.verdict(roughOf(0, 840), roughOf(4, 850), 300).signals[2].dir, 1);
+    eq('rough 0/8 vs 0/8 (no spread) = flat', E.verdict(roughOf(0, 860), roughOf(0, 870), 300).signals[2].dir, 0);
+    eq('rough needs 8 classified games in the window before too', E.verdict(roughOf(4, 880), E.summarize(good.slice(0, 7), P), 300).signals[2].dir, null);
+  }
+
+  // Luck alone: 20 games vs 20 games at a true 50% (seeded), swings 210-390, Form tied to the
+  // result the way real games are. The old rules called rank up/down ~80% of the time and the
+  // overall verdict ~35%; now both stay under 10%.
+  {
+    let seed = 20261211;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+    const SP = new Map();
+    let id = 0;
+    const coin = () => Array.from({ length: 20 }, () => {
+      const won = rnd() < 0.5, i = ++id;
+      SP.set(i, { score: (won ? 0.3 : -0.3) + 0.6 * gauss() });
+      return { id: i, won, delta: Math.round((won ? 1 : -1) * 300 * (0.7 + 0.6 * rnd())) };
+    });
+    const T = 2000;
+    let rankMoved = 0, called = 0;
+    for (let k = 0; k < T; k++) {
+      const v = E.verdict(E.summarize(coin(), SP), E.summarize(coin(), SP), 300);
+      if (v.signals[0].dir) rankMoved++;
+      if (v.call !== 'holding') called++;
+    }
+    ok('coin-flip 20 games: rank calls up/down < 10% of the time', rankMoved / T < 0.10, rankMoved / T);
+    ok('coin-flip 20 vs 20 games: verdict leaves Holding < 10% of the time', called / T < 0.10, called / T);
+  }
+
   // Climbing into tougher lobbies: a form dip is not counted against you.
-  const Lb = { 1: { avgBadge: 24 }, 2: { avgBadge: 24 }, 3: { avgBadge: 24 }, 4: { avgBadge: 24 }, 5: { avgBadge: 42 }, 6: { avgBadge: 42 }, 7: { avgBadge: 42 }, 8: { avgBadge: 42 } };
-  const climbing = E.summarize([mk(5, true, -0.6, 400), mk(6, true, -0.4, 400), mk(7, true, -0.5, 300), mk(8, false, -0.6, -300)], P, Lb);
+  const climbIds = [31, 32, 33, 34, 35, 36, 37, 38];
+  const Lb = {};
+  for (const g of good) Lb[g.id] = { avgBadge: 24 };
+  for (const i of climbIds) Lb[i] = { avgBadge: 42 };
+  const climbing = E.summarize([mk(31, true, -0.6, 400), mk(32, true, -0.4, 400), mk(33, true, -0.5, 300), mk(34, false, -0.6, -300),
+    mk(35, true, -0.3, 400), mk(36, true, -0.7, 400), mk(37, true, -0.5, 400), mk(38, true, -0.4, 300)], P, Lb);
   const before = E.summarize(good, P, Lb);
   eq('ladder: Seeker 4 -> 16, Sentinel 2 -> 26', [E.ladder(24), E.ladder(42)], [16, 26]);
   const vc = E.verdict(climbing, before, 300);
