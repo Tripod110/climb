@@ -1548,11 +1548,20 @@
     return { n: early.length, souls: (dropped || 0) + missed, dropped, missed, deadS, est };
   }
   /* Over a set of games ([{ D }] entries as Coach and the recap hold them, or bare details): the mean souls lost per game
-     and the mean early deaths, over the games that have detail (n). Games without detail are left out, not counted as 0. */
+     and the mean early deaths, over the games that have detail (n). Games without detail are left out, not counted as 0.
+     measured: how many of the n had the souls-lost-on-death column (dropped non-null); in the rest souls is only the
+     missed farm, so views show souls only when measured === n. */
+  const earlyRows = (entries, t) => (entries || []).map(e => earlyDeathCost(e && e.players ? e : e && e.D, t)).filter(Boolean);
   function earlyDeathCostMean(entries, t) {
-    const rows = (entries || []).map(e => earlyDeathCost(e && e.players ? e : e && e.D, t)).filter(Boolean);
-    if (!rows.length) return { n: 0, souls: null, deaths: null };
-    return { n: rows.length, souls: Math.round(mean(rows.map(r => r.souls))), deaths: mean(rows.map(r => r.n)) };
+    const rows = earlyRows(entries, t);
+    if (!rows.length) return { n: 0, souls: null, deaths: null, measured: 0 };
+    return { n: rows.length, souls: Math.round(mean(rows.map(r => r.souls))), deaths: mean(rows.map(r => r.n)), measured: rows.filter(r => r.dropped != null).length };
+  }
+  /* The same, summed (the session recap: "2 deaths to 9:00 · 410 souls"). Same n / measured as the mean. */
+  function earlyDeathCostSum(entries, t) {
+    const rows = earlyRows(entries, t);
+    if (!rows.length) return { n: 0, souls: null, deaths: null, measured: 0 };
+    return { n: rows.length, souls: rows.reduce((s, r) => s + r.souls, 0), deaths: rows.reduce((s, r) => s + r.n, 0), measured: rows.filter(r => r.dropped != null).length };
   }
 
   // ---------------------------------------------------------------- overall analysis (last N games)
@@ -2027,7 +2036,7 @@
 
   const Engine = {
     freshness,
-    EARLY_RESPAWN_S, earlyDeathCost, earlyDeathCostMean,
+    EARLY_RESPAWN_S, earlyDeathCost, earlyDeathCostMean, earlyDeathCostSum,
     SQUAD_V, SQUAD_DAYS, BOARD_MIN, squadRow, versus, friendBoard, scorecard, DUO_SYSTEM, DUO_SCHEMA, duoBrief,
     earlyRates, nextRankPlan, calibration, lastSession, FRIEND_MIN, friendStats, asPlayer, duo,
     DETAIL_V, wpAt, wpWeights, gapsAt, winTimeline, deathCosts, turningPoints,

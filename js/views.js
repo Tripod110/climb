@@ -146,9 +146,10 @@
     const cat = c.focusCatalog();
     const catOf = id => cat.find(x => x.id === id);
     const splitNote = id => { const x = catOf(id); return x && x.n ? ` Over your last ${x.n} games you won ${c.pct(x.wrPass)} when you did this and ${c.pct(x.wrFail)} when you didn’t.` : ''; };
+    // good null: a neutral figure (early deaths), the change is shown but never coloured.
     const delta = (a, b, good) => a == null || b == null ? '' : (() => {
       const d = a - b; if (Math.abs(d) < 0.02) return '<span class="muted">■ same</span>';
-      const up = d > 0; return `<span class="${up === good ? 'pos' : 'neg'}">${up ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% vs before</span>`;
+      const up = d > 0; return `<span class="${good == null ? 'muted' : up === good ? 'pos' : 'neg'}">${up ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% vs before</span>`;
     })();
     const fig = (label, value, sub, badge) => `<div class="fig"><div class="fig-v">${value}</div><div class="t-label">${label}${badge ? ' ' + badge : ''}</div><div class="t-sub">${sub || '&nbsp;'}</div></div>`;
     const fresh = c.LOG.filter(e => e.v > S.seenV).slice(0, 2);
@@ -186,7 +187,7 @@
       <div class="ledger">
         ${fig('Win rate', c.pct(M.cur.winRate), `${M.cur.wins}–${M.cur.losses}`, src('yours', `Wins ÷ games in this window (${M.cur.n} games), from your match history on deadlock-api.`))}
         ${fig('Lane won at 9:00', early.nLane ? c.pct(early.laneWon) : '—', earlyPrev && earlyPrev.nLane ? delta(early.laneWon, earlyPrev.laneWon, true) : `${early.nLane} games`, src('yours', `Games where your souls at 9:00, when the lane phase ends, were at least your lane opponents’ average, out of ${early.nLane} games in this window with match detail. Across 63,000 ranked matches, the same player wins about 12 points more often when they do.` + splitNote('lane_souls')))}
-        ${fig('≤1 death to 9:00', early.nSafe ? c.pct(early.laneSafe) : '—', earlyPrev && earlyPrev.nSafe ? delta(early.laneSafe, earlyPrev.laneSafe, true) : `${early.nSafe} games`, src('yours', `Games with at most one death before 9:00, out of ${early.nSafe} games in this window with match detail. Across 63,000 ranked matches, worth about 8 points of win rate to the same player.` + splitNote('lane_le1')))}
+        ${fig('≤1 death to 9:00', early.nSafe ? c.pct(early.laneSafe) : '—', earlyPrev && earlyPrev.nSafe ? delta(early.laneSafe, earlyPrev.laneSafe, null) : `${early.nSafe} games`, src('yours', `Games with at most one death to 9:00, out of ${early.nSafe} games in this window with match detail. Across 63,000 ranked matches, worth about 8 points of win rate to the same player.` + splitNote('lane_le1')))}
         ${fig('Deaths a game', M.cur.n ? (M.w.cur.reduce((s, m) => s + m.d, 0) / M.cur.n).toFixed(1) : '—', M.prev && M.prev.n ? `${(M.w.prev.reduce((s, m) => s + m.d, 0) / M.prev.n).toFixed(1)} before` : '', src('yours', 'Average deaths per game in this window, from your match history.'))}
       </div>
 
@@ -267,6 +268,11 @@
       ${rows.map(x => `<li>${splitLab(c, x)}${splitBar(c, x)}</li>`).join('')}</ul>`;
   }
 
+  /* Early deaths as neutral context (owner rule: lane deaths are never the player's fault), from Engine.earlyDeathCostSum /
+     earlyDeathCostMean. Never coloured, never compared across wins and losses. Souls only when every game measured them. */
+  const earlySouls = (c, x) => x.n && x.souls != null && x.measured === x.n ? c.fmtInt(x.souls) : null;
+  const earlyInfo = (c, x, what) => src('yours', `${what}: the souls you dropped on dying plus the lane farm you missed while dead, for deaths to ${clk(c.E.LANE_END)}, over ${x.n} game${x.n === 1 ? '' : 's'} with match detail.${x.measured < x.n ? ` ${x.n - x.measured} of them predate the souls-dropped count, so no souls figure.` : ''} Lane deaths are part of laning: context, not a mistake.`);
+
   /* After a session: record, the habit row and the biggest swing, once. */
   function recapCard(c) {
     const st = c.state, E = c.E, S = c.settings;
@@ -278,7 +284,7 @@
     const marks = fp ? g.map(m => { const r = fp.results.find(x => x.m.id === m.id); return r ? (r.pass ? '✓' : '✗') : null; }).filter(Boolean) : [];
     let swing = null;
     for (const m of g) { const wv = c.matchWin(m.id); if (!wv) continue; for (const t of wv.turning) if (!swing || Math.abs(t.delta) > Math.abs(swing.t.delta)) swing = { m, t }; }
-    const early = g.reduce((s, m) => { const D = st.details[m.id]; const me = D && D.players.find(p => p.items); return s + (me ? (me.deaths || []).filter(d => d[0] < E.LANE_END).length : 0); }, 0);
+    const early = E.earlyDeathCostSum(g.map(c.entryOf)), earlyS = earlySouls(c, early);
     const mm = x => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}`;
     // One ruled row of figures: record, points, habit marks, early deaths, the biggest swing.
     const rf = (v, k, cls) => `<span class="rf"><b class="${cls || ''}">${v}</b><span class="t-label">${k}</span></span>`;
@@ -286,7 +292,7 @@
       ${rf(`${w}–${g.length - w}`, 'record')}
       ${ranked ? rf(c.signed(pts), 'rank pts', pts > 0 ? 'pos' : pts < 0 ? 'neg' : '') : ''}
       ${f && marks.length ? `<span class="rf"><span class="dots">${marks.map(x => `<span class="dot ${x === '✓' ? 'y' : 'n'}">${x}</span>`).join('')}</span><span class="t-label">${c.esc(E.habitById(f.habit).short)}</span></span>` : ''}
-      ${rf(early, 'deaths to 9:00', early ? '' : 'pos')}
+      ${early.n ? rf(early.deaths, `deaths to 9:00${earlyS ? ` · ${earlyS} souls` : ''} ${earlyInfo(c, early, 'Session total')}`) : ''}
       ${swing ? `<a class="rf" href="#/match/${swing.m.id}"><b class="${swing.t.delta >= 0 ? 'pos' : 'neg'}">${swing.t.delta > 0 ? '+' : '−'}${Math.abs(Math.round(swing.t.delta * 100))}%</b><span class="t-label" title="Biggest win-chance swing">swing · ${c.esc(c.heroName(swing.m.hero))} ${mm(swing.t.from)}–${mm(swing.t.to)}${swing.t.myDeaths.length ? ' · ' + swing.t.myDeaths.length + (swing.t.myDeaths.length === 1 ? ' death' : ' deaths') : ''} →</span></a>` : ''}
       <button type="button" class="btn ghost-btn sm" id="recap-ok">Got it</button></section>`;
   }
@@ -360,7 +366,7 @@
         : u < 0 ? ` You’re usually ${sgnN(c, u)} here, so this is your pattern.` : ` You’re usually ${sgnN(c, u)} here, so this game was the exception.`;
       line = `Biggest gap: <b>${c.esc(worst.label.toLowerCase())}</b>, ${gapHtml(c, gap)} souls against your lane opponents at ${clk(f.t)}.${usual}`;
     } else line = `No source where you trailed your lane opponents by ${E.FARM_MIN_GAP}+ souls at ${clk(f.t)}.`;
-    const me = D.players.find(p => p.items), early = me ? (me.deaths || []).filter(d => d[0] < f.t).length : null;
+    const ed = E.earlyDeathCost(D, f.t), early = ed ? ed.n : null;
     const eff = f.eff.me == null ? '' : `<p class="muted small">Lane creeps last-hit to ${clk(f.t)}, of those you could reach: you ${Math.round(f.eff.me * 100)}%${f.eff.opp != null ? `, lane opponents ${Math.round(f.eff.opp * 100)}%` : ''}.${early != null ? ` You died ${early} time${early === 1 ? '' : 's'} before then, which costs farm too.` : ''}</p>`;
     return `<section class="card farm-card">${head}${who}
       <p>${line}</p>
@@ -592,7 +598,9 @@
       return;
     }
     const econ9 = A.economy.find(e => e.t === E.LANE_END), econ20 = A.economy.find(e => e.t === 1200);
-    const maxPhase = Math.max(0.1, ...A.deaths.byPhase.flatMap(p => [p.win || 0, p.loss || 0]));
+    // The lane phase (byPhase[0], 0–9 min) is left out of the wins/losses bars: early deaths are context, shown neutral below.
+    const phases = A.deaths.byPhase.slice(1), early = E.earlyDeathCostMean(c.analysisEntries()), earlyS = earlySouls(c, early);
+    const maxPhase = Math.max(0.1, ...phases.flatMap(p => [p.win || 0, p.loss || 0]));
     const bar = (v, cls) => `<span class="pbar"><span class="${cls}" style="width:${v == null ? 0 : Math.round(100 * v / maxPhase)}%"></span></span>`;
     const pickBtn = `<button type="button" class="btn ghost-btn sm" data-focus="coach"${busy ? ' disabled' : ''}>${st.coach.key ? 'Let the coach pick' : 'Pick for me'}</button>`;
     const active = !!st.focus.active;
@@ -610,7 +618,6 @@
         ${sh('Your wins vs your losses')}
         <div class="ledger l3">
           ${wl('Deaths a game', A.deaths.perGame, one, 'lower')}
-          ${wl('Deaths to 9:00', A.deaths.before9, one, 'lower')}
           ${wl('Souls vs lane at 9:00', econ9 ? econ9.diff : {}, sgn, 'higher', econ9 && econ9.aheadRate.all != null ? `ahead in ${c.pct(econ9.aheadRate.all)}` : '')}
           ${wl('Souls vs lane at 20:00', econ20 ? econ20.diff : {}, sgn, 'higher', econ20 && econ20.aheadRate.all != null ? `ahead in ${c.pct(econ20.aheadRate.all)}` : '')}
           ${wl('Souls vs lane · 20–30 min', A.lateSwing, sgn, 'higher', A.lateSwing.n ? `${A.lateSwing.n} games` : '', src('yours', 'Souls you gained between 20:00 and 30:00 minus your lane opponents’, in games that reached 30:00.'))}
@@ -625,10 +632,10 @@
 
       <section class="ov-sec">
         ${sh('Deaths')}
-        <div class="num-line deaths-line"><span><b>${A.deaths.total}</b> deaths</span><span>${A.n} games</span>${A.deaths.fastShare != null ? `<span><b>${c.pct(A.deaths.fastShare)}</b> caught out (≤${E.FAST_DEATH_S}s) ${src('yours', `Deaths that came within ${E.FAST_DEATH_S}s of first taking damage: no time to react or be saved.`)}</span>` : ''}</div>
+        <div class="num-line deaths-line"><span><b>${A.deaths.total}</b> deaths</span><span>${A.n} games</span>${early.n ? `<span><b>${one(early.deaths)}</b> deaths to ${clk(E.LANE_END)} a game${earlyS ? ` · <b>${earlyS}</b> souls` : ''} ${earlyInfo(c, early, 'A game')}</span>` : ''}${A.deaths.fastShare != null ? `<span><b>${c.pct(A.deaths.fastShare)}</b> caught out (≤${E.FAST_DEATH_S}s) ${src('yours', `Deaths that came within ${E.FAST_DEATH_S}s of first taking damage: no time to react or be saved.`)}</span>` : ''}</div>
         <div class="death-grid">
           <div><div class="t-label">A game, by phase · <span class="pos">wins</span> / <span class="neg">losses</span></div>
-            <div class="phases">${A.deaths.byPhase.map(p => `<div class="ph"><span class="ph-l">${p.label}</span>
+            <div class="phases">${phases.map(p => `<div class="ph"><span class="ph-l">${p.label}</span>
             <span class="ph-bars">${bar(p.win, 'w')}${bar(p.loss, 'l')}</span><span class="ph-v"><span class="pos">${one(p.win)}</span> / <span class="neg">${one(p.loss)}</span></span></div>`).join('')}</div></div>
           <div><div class="t-label">Where ${src('yours', 'Coarse zones, from your side of the map.')}</div><ol class="plain">${A.deaths.zones.map(z => `<li><span>${c.esc(z.zone)}</span><b>${c.pct(z.share)}</b></li>`).join('')}</ol></div>
           <div><div class="t-label">Killed most by</div><ol class="plain">${A.deaths.killers.map(k => `<li><span>${icon(c, k.hero, 20)}${c.esc(k.name)}</span><b>${k.n}</b></li>`).join('')}</ol></div>
@@ -1336,13 +1343,14 @@
     const btn = k => !k.eligible ? '<span class="muted small">no data yet</span>' : active === k.id ? '<span class="tag">your focus</span>'
       : `<button type="button" class="btn sm${isF(k) ? '' : ' ghost-btn'}" data-pick="${k.id}">${isF(k) ? '★ Pick' : 'Pick'}</button>`;
     const d = hc.agg.deaths, r1 = v => v == null ? '—' : v.toFixed(1);
+    const early = E.earlyDeathCostMean(recent.map(c.entryOf)), earlyS = earlySouls(c, early);
     return `<section class="ov-sec">${head}${loading}
       ${rows.length ? `<ul class="splits picks">${splitHead(c, hc.n)}${rows.map(k => `<li${k.eligible ? '' : ' class="dim"'}>${splitLab(c, k)}${splitBar(c, k)}${btn(k)}</li>`).join('')}</ul>` : ''}
       </section>
       <section class="ov-sec">${sh(`Deaths on ${name}`)}
         <div class="ledger l3">
           ${wlFig('Deaths a game', d.perGame, r1, 'lower', `${r1(d.perGame.all)} overall`)}
-          ${wlFig('Deaths to 9:00', d.before9, r1, 'lower', `${r1(d.before9.all)} overall`)}
+          <div class="fig"><div class="fig-v">${earlyS || '—'}</div><div class="t-label">Souls lost · deaths to ${clk(E.LANE_END)} ${earlyInfo(c, early, 'A game')}</div><div class="t-sub">${early.n ? `${r1(early.deaths)} deaths a game` : '&nbsp;'}</div></div>
           <div class="fig"><div class="fig-v">${d.fastShare == null ? '—' : c.pct(d.fastShare)}</div><div class="t-label">Caught out ${src('yours', `Deaths within ${E.FAST_DEATH_S}s of first taking damage.`)}</div><div class="t-sub">of deaths · ≤${E.FAST_DEATH_S}s</div></div>
         </div>
         ${d.killers.length ? `<div class="num-line killers"><span class="t-label">Killed most by</span>${d.killers.slice(0, 3).map(k => `<span>${icon(c, k.hero, 18)} ${c.esc(k.name)} <b>${k.n}</b></span>`).join('')}${d.zones.length ? `<span class="t-label">Where</span><span>${c.esc(d.zones[0].zone)} <b>${c.pct(d.zones[0].share)}</b></span>` : ''}</div>` : ''}
@@ -1515,6 +1523,7 @@
     ['9:00 · end of lane', 'The one lane checkpoint. “to 9:00” counts what happened before it (a death at 8:59 counts); “at 9:00” reads your totals at that moment.'],
     ['Lane won at 9:00', 'Games where your souls at 9:00, when the lane phase ends, were at least your lane opponents’ average.'],
     ['≤1 death to 9:00', 'Games with at most one death in the lane phase.'],
+    ['Souls lost · deaths to 9:00', 'Souls dropped on dying plus lane farm missed while dead, for deaths to 9:00. Context, not a mistake: never coloured or split by result.'],
     ['Rulebook · focus', 'Seven rules proven on 63,000 ranked matches to raise win rate for the same player, checked ✓ or ✗ every game. Your focus is the one to train now; mastered at ' + E.FOCUS_GRAD[0] + ' of your last ' + E.FOCUS_GRAD[1] + '.'],
     ['Worth', 'How many points of win rate keeping a rule is worth at your rank, measured within the same players.'],
     ['Won with it · Lost without it', 'How often you won when you kept a rule, and lost when you broke it.'],
