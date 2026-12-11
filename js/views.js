@@ -179,7 +179,7 @@
 
       ${S.srcHint ? '' : `<div class="src-hint small"><span>Tap any ${src('yours', 'Like this one. Each says where a number comes from: Your games, Trained model, Rank data, Valve, Climb rule or AI. Tap any of them to see how it was worked out.')} to see how a number is worked out</span><button type="button" class="btn ghost-btn sm" id="hint-ok">Got it</button></div>`}
       <section class="ov-hero v-${v.call}">
-        <div class="kicker">${M.cur.n} games${M.prev ? ' vs the ' + M.prev.n + ' before' : ''}${v.confidence === 'low' && M.cur.n ? ' · small sample' : ''}</div>
+        <div class="kicker">${M.cur.n} game${M.cur.n === 1 ? '' : 's'}${M.prev ? ' vs the ' + M.prev.n + ' before' : ''}${v.confidence === 'low' && M.cur.n ? ' · small sample' : ''}</div>
         <div class="v-line"><span class="v-icon" aria-hidden="true">${ICONV[v.call]}</span><h1 class="v-word">${WORD[v.call]}</h1></div>
         <ul class="signals">${v.signals.map(s => sigChip(c, s)).join('')}</ul>
       </section>
@@ -1436,7 +1436,7 @@
         ${fig('Rank points', sum.hasDelta ? c.signed(sum.net) : '—', 'on this hero')}
         ${fig('Lane won at 9:00', heroEarly.nLane ? c.pct(heroEarly.laneWon) : '—', `${heroEarly.nLane} games`, src('yours', 'Games where your souls at 9:00 were at least your lane opponents’ average, out of your recent games on this hero with match detail.'))}
         ${fig('≤1 death to 9:00', heroEarly.nSafe ? c.pct(heroEarly.laneSafe) : '—', `${heroEarly.nSafe} games`)}
-        ${fig('★ MVP games', roles.n ? roles.mvp : '—', `${roles.n} games read`, src('valve', 'Games where Valve named you MVP, 1st in the lobby.'))}
+        ${fig('★ MVP games', roles.n ? roles.mvp : '—', `${roles.n} games read`, src('valve', 'Games where Valve named you one of its top 3 MVPs (1st, 2nd or 3rd in the lobby).'))}
       </div>
 
       ${heroTab === 'coach' ? heroCoachPanel(c, hero, games, c.state.items && c.state.items.map) : `<section class="ov-sec">

@@ -301,6 +301,8 @@
       const fs = require('fs'), path = require('path'), read = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
       const shown = read('views.js') + read('../index.html');
       ok('screens: no "games you carried" and no verdict words (#11)', !/games you carried|Carried|Key player|Solid win|Passenger|Couldn’t carry|Tough loss|Dragged/.test(shown));
+      ok('overview kicker: 1 game, not 1 games (#34)', shown.includes("${M.cur.n} game${M.cur.n === 1 ? '' : 's'}${M.prev ?"));
+      ok('heroes MVP tile note matches its top-3 count (#28)', !shown.includes('named you MVP, 1st in the lobby.') && shown.includes('top 3 MVPs'));
     }
   }
 
