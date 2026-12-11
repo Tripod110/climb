@@ -508,7 +508,7 @@
     playmaker: ['Playmaker', 'good', 45, 'Most kills + assists in the lobby'],
     demolisher: ['Demolisher', 'good', 45, 'Most objective damage in the lobby'],
     starved: ['Starved', 'bad', 44, 'Under 70% of the lobby’s average souls'],
-    rough: ['Rough-Start', 'bad', 42, '3+ deaths before 9:00'],
+    rough: ['Rough-Start', 'bad', 42, '3+ deaths to 9:00'],
     bullied: ['Out-Laned', 'bad', 40, '20%+ fewer souls than your lane opponents at 9:00'],
     survivor: ['Survivor', 'good', 40, 'Fewest deaths in the lobby (3 or fewer)'],
     sharp: ['Sharpshooter', 'good', 38, 'Best accuracy in the lobby'],
@@ -1328,7 +1328,7 @@
      metrics: { id, label, me, them, better: 'me'|'them'|null } (rates 0–1; cost: lower is better).
      split: in your shared games, your team's win rate when the trailing player passed vs missed. */
   const SCORE_METRICS = [
-    { id: 'early0', label: 'No deaths before 9:00', get: s => s[2] === 0 ? 1 : 0, how: 'Play the laning phase (to 9:00) for zero deaths: back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase under their guardian.' },
+    { id: 'early0', label: 'No deaths to 9:00', get: s => s[2] === 0 ? 1 : 0, how: 'Play the laning phase (to 9:00) for zero deaths: back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase under their guardian.' },
     { id: 'ahead9', label: 'Ahead of your lane at 9:00', get: s => s[3], how: 'Last-hit and deny every wave you can, take the urn and jungle camps between waves, and don’t trade health for kills that aren’t there.' },
     { id: 'caught15', label: 'Not caught out before 15:00', get: s => s[4] ? 0 : 1, how: 'Before 15:00 don’t walk alone into fog on the enemy half; move with a teammate or stay where your lane can see you.' },
   ];
@@ -1863,7 +1863,7 @@
       test: (m, L, D) => { const me = meOf(D); if (!me || D.dur < LANE_END) return null;
         const opp = D.players.filter(p => p.team !== me.team && p.lane === me.lane && me.lane).map(p => snapAtT(p, LANE_END)).filter(Boolean), mine = snapAtT(me, LANE_END);
         return mine && opp.length ? mine[1] >= mean(opp.map(q => q[1])) : null; } },
-    { id: 'lane_le1', label: 'At most 1 death before 9:00', short: '≤1 death in lane', how: 'Back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase under their guardian.',
+    { id: 'lane_le1', label: 'At most 1 death to 9:00', short: '≤1 death in lane', how: 'Back off when your lane opponent has the souls lead or a teammate is missing, and don’t chase under their guardian.',
       test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length <= 1 : null; } },
     { id: 'mid_le2', label: 'At most 2 deaths from 9:00 to 20:00', short: '≤2 mid-game deaths', how: 'Fight with your team, not ahead of it; leave a fight that has turned before you’re the last one in it.',
       test: (m, L, D) => { if (!D || D.dur < MID_T) return null; const d = deathsIn(D, LANE_END, MID_T); return d ? d.length <= 2 : null; } },
@@ -1891,19 +1891,19 @@
 
   /* test(m, L, D, items) -> true / false / null (can't tell from this game's data). */
   const HABITS = [
-    { id: 'early0', label: 'No deaths before 9:00', short: 'No early deaths', test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length === 0 : null; } },
-    { id: 'early1', label: 'At most 1 death before 9:00', short: '≤1 early death', test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length <= 1 : null; } },
+    { id: 'early0', label: 'No deaths to 9:00', short: 'No early deaths', test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length === 0 : null; } },
+    { id: 'early1', label: 'At most 1 death to 9:00', short: '≤1 early death', test: (m, L, D) => { const d = deathsIn(D, 0, LANE_END); return d ? d.length <= 1 : null; } },
     { id: 'nocatch', label: `Never caught out (no death within ${FAST_DEATH_S}s of taking damage)`, short: 'Never caught out', test: (m, L, D) => { const me = meOf(D); return me ? !(me.deaths || []).some(d => d[4] > 0 && d[4] <= FAST_DEATH_S) : null; } },
     { id: 'ahead9', label: 'Ahead of your lane opponents in souls at 9:00', short: 'Ahead at 9:00', test: (m, L, D) => {
       const me = meOf(D); if (!me || D.dur < LANE_END) return null;
       const opps = D.players.filter(p => p.team !== me.team && p.lane === me.lane).map(p => snapAtT(p, LANE_END)).filter(Boolean);
       const mine = snapAtT(me, LANE_END); return mine && opps.length ? mine[1] > mean(opps.map(s => s[1])) : null; } },
-    { id: 'cs9', label: `${CS9_MIN}+ last hits by 9:00`, short: `${CS9_MIN} CS by 9:00`, test: (m, L, D) => { const me = meOf(D); const s = me && D.dur >= LANE_END ? snapAtT(me, LANE_END) : null; return s ? s[8] >= CS9_MIN : null; } },
+    { id: 'cs9', label: `${CS9_MIN}+ last hits at 9:00`, short: `${CS9_MIN} CS at 9:00`, test: (m, L, D) => { const me = meOf(D); const s = me && D.dur >= LANE_END ? snapAtT(me, LANE_END) : null; return s ? s[8] >= CS9_MIN : null; } },
     { id: 'jungle9', label: 'More camp + box souls than your lane opponents at 9:00', short: 'Out-jungle lane opp', test: (m, L, D) => {
       const f = farmAt(D); if (!f || !f.nOpp) return null;
       const j = k => f.src.filter(x => x.key === 'camps' || x.key === 'boxes').reduce((a, x) => a + x[k], 0);
       return j('me') > j('opp'); } },
-    { id: 'creeps9', label: 'Kill 80%+ of the lane creeps by 9:00', short: '80% of creeps by 9:00', test: (m, L, D) => { const f = farmAt(D); return f && f.eff.me != null ? f.eff.me >= 0.8 : null; } },
+    { id: 'creeps9', label: 'Kill 80%+ of the lane creeps to 9:00', short: '80% of creeps to 9:00', test: (m, L, D) => { const f = farmAt(D); return f && f.eff.me != null ? f.eff.me >= 0.8 : null; } },
     { id: 'tier3', label: 'First tier-3 item before 13:00', short: 'Tier 3 by 13:00', test: (m, L, D, items) => { const t = firstTierAt(D, items, 3); return t == null ? null : t < 780; } },
     { id: 'tier4', label: 'First tier-4 item before 24:00', short: 'Tier 4 by 24:00', test: (m, L, D, items) => { const t = firstTierAt(D, items, 4); return t == null || (t === Infinity && D.dur < 1440) ? null : t < 1440; } },
     { id: 'rate', label: 'Under 1.2 deaths per 10 minutes', short: '<1.2 deaths / 10 min', outcome: true, test: m => m.dur ? (m.d / (m.dur / 60)) * 10 < 1.2 : null },
