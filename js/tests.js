@@ -96,10 +96,10 @@
   const four = E.perfScores(games.slice(0, 4), lobbies, games.slice(0, 4));
   eq('hero with < 5 games has no baseline', four.size, 0);
   eq('a game with no lobby is skipped', E.perfScores(games, { 100: lobbies[100] }, games).size, 0);
-  // Farm: same five lobbies, plus detail where game 104 out-farmed its lane by 12:00 and the rest matched it.
+  // Farm: same five lobbies, plus detail where game 104 out-farmed its lane by 9:00 and the rest matched it.
   const farmD = mine => ({ v: E.DETAIL_V, dur: 1800, players: [
-    { team: 0, lane: 4, items: [], snaps: [[720, 8000, 0, 0, 0, 0, mine, 400, 30, 300, 0, 36]] },
-    { team: 1, lane: 4, items: null, snaps: [[720, 8000, 0, 0, 0, 0, 2000, 400, 30, 300, 0, 36]] }] });
+    { team: 0, lane: 4, items: [], snaps: [[540, 8000, 0, 0, 0, 0, mine, 400, 30, 300, 0, 36]] },
+    { team: 1, lane: 4, items: null, snaps: [[540, 8000, 0, 0, 0, 0, 2000, 400, 30, 300, 0, 36]] }] });
   const details = Object.fromEntries(games.map((g, i) => [g.id, farmD(i === 4 ? 4000 : 2000)]));
   const fGames = games.map((g, i) => ({ ...g, id: 200 + i }));
   const flatLob = Object.fromEntries(fGames.map(g => [g.id, mkLobby(30000)]));
@@ -107,7 +107,7 @@
   const pf = E.perfScores(fGames, flatLob, fGames, flatDet);
   ok('form: out-farming your lane scores above usual when nothing else differs', pf.get(204).score > 0 && pf.get(204).z.farm > 0, pf.get(204));
   eq('form: no detail = no farm stat, other stats still score', [perf.get(104).z.farm, perf.get(104).score > 0], [null, true]);
-  near('farmRatio: farm souls vs lane opponent at 12:00', E.farmRatio(farmD(4000)), (4700 + 100) / (2700 + 100));
+  near('farmRatio: farm souls vs lane opponent at 9:00', E.farmRatio(farmD(4000)), (4700 + 100) / (2700 + 100));
   eq('farmRatio: null with no lane opponent or no detail', [E.farmRatio({ ...farmD(4000), players: farmD(4000).players.slice(0, 1) }), E.farmRatio(null)], [null, null]);
 
   // ---------------------------------------------------------------- windows
@@ -293,19 +293,19 @@
     const pl = (team, o) => Object.assign([team, 30000, 5, 5, 8, 25000, 0, 1, 1000, 10000, 100, 5, 0, 1, 50, 0], o || {});
     const lobby = () => ({ v: E.LOBBY_V, me: 0, dur: 2000, win: 0, p: [pl(0, { 15: ME }), ...Array.from({ length: 5 }, () => pl(0)), ...Array.from({ length: 6 }, () => pl(1))] });
     // D: me (slot 1, lane 1) vs one lane opponent (slot 2). opp souls fixed; mine varies.
-    const det = (myAt720, deaths, itemsList) => ({ v: 1, dur: 2000, players: [
-      { slot: 1, team: 0, hero: 7, lane: 1, acct: ME, snaps: [[720, myAt720, 0, 0, 0, 0, 0, 0, 0], [1200, 15000], [1800, 25000]], items: itemsList, deaths },
-      { slot: 2, team: 1, hero: 8, lane: 1, acct: 2, snaps: [[720, 8000], [1200, 15000], [1800, 26000]], items: null, deaths: null } ] });
+    const det = (myAt540, deaths, itemsList) => ({ v: 1, dur: 2000, players: [
+      { slot: 1, team: 0, hero: 7, lane: 1, acct: ME, snaps: [[540, myAt540, 0, 0, 0, 0, 0, 0, 0], [1200, 15000], [1800, 25000]], items: itemsList, deaths },
+      { slot: 2, team: 1, hero: 8, lane: 1, acct: 2, snaps: [[540, 8000], [1200, 15000], [1800, 26000]], items: null, deaths: null } ] });
     const items = { 100: ['Big Gun', 'weapon', 3, 3200], 200: ['Huge Gun', 'weapon', 4, 6400] };
     const win = { m: { id: 1, hero: 7, won: true }, L: lobby(), D: det(9000, [[700, 2, 7000, 500, 8]], [[600, 100, 0], [1300, 200, 0]]) };
     const loss = { m: { id: 2, hero: 7, won: false }, L: lobby(), D: det(7000, [[100, 2, 7000, 500, 3], [400, 2, 7000, 500, 2], [1500, 2, -7000, -500, 9]], [[900, 100, 0]]) };
     const A = E.aggregateGames([win, loss], items, id => ({ 7: 'Haze', 8: 'Lash' })[id]);
     eq('agg counts', [A.n, A.wins, A.losses], [2, 1, 1]);
     eq('deaths per game win/loss', [A.deaths.perGame.win, A.deaths.perGame.loss], [1, 3]);
-    eq('deaths before 10 min', [A.deaths.before10.win, A.deaths.before10.loss], [0, 2]);
+    eq('deaths before 9:00', [A.deaths.before9.win, A.deaths.before9.loss], [0, 2]);
     eq('caught-out share', A.deaths.fastShare, 0.5);
     eq('top killer', A.deaths.killers[0], { hero: 8, name: 'Lash', n: 4 });
-    eq('souls vs lane opp at 12 min', [A.economy[1].diff.win, A.economy[1].diff.loss], [1000, -1000]);
+    eq('souls vs lane opp at 9:00', [A.economy[1].t, A.economy[1].diff.win, A.economy[1].diff.loss], [540, 1000, -1000]);
     eq('20→30 swing vs opp', A.lateSwing.all, -1000);
     eq('first tier-3 / tier-4 timing', [A.items.tier3.win, A.items.tier3.loss, A.items.tier4.win, A.items.tier4.loss], [600, 900, 1300, null]);
     const b = E.analysisBrief(A, { rankName: 'Sentinel 3' });
@@ -363,7 +363,8 @@
     eq('rules: a lone death at 12:00 breaks "don’t die alone"; one with another death 5s later doesn’t', [tr('mid_nolone', Dr([[720, 2, 0, 0, 9]])), tr('mid_nolone', Dr([[720, 2, 0, 0, 9]], [[725, 1, 0, 0, 9]]))], [false, true]);
     eq('rules: three deaths 9:00–20:00 break ≤2; a 3s death breaks never caught out', [tr('mid_le2', Dr([[600, 2, 0, 0, 9], [700, 2, 0, 0, 9], [800, 2, 0, 0, 9]])), tr('mid_nocaught', Dr([[600, 2, 0, 0, 3]]))], [false, false]);
     eq('rules: mid rules need a 20-minute game', E.habitById('mid_le2').test({}, null, Object.assign(Dr([]), { dur: 1100 }), {}), null);
-    eq('legacy habits are recognised, rules are not', [E.isLegacyHabit('ahead12'), E.isLegacyHabit('tier3'), E.isLegacyHabit('lane_souls')], [true, true, false]);
+    eq('legacy habits are recognised, rules are not', [E.isLegacyHabit('ahead9'), E.isLegacyHabit('tier3'), E.isLegacyHabit('lane_souls')], [true, true, false]);
+    eq('renamed habit ids (12:00 -> 9:00) still resolve for saved goals', ['ahead12', 'cs12', 'jungle12', 'creeps12'].map(id => [E.isLegacyHabit(id), (E.habitById(id) || {}).id]), [[true, 'ahead9'], [true, 'cs9'], [true, 'jungle9'], [true, 'creeps9']]);
 
     const goal = { habit: 'early0', start: 1000 + 20, baseline: { rate: 0.3, n: 30 } };
     const after = n => Array.from({ length: n }, (_, k) => g(20 + k, true, k % 5 === 0 ? [300] : [900]));  // 80% pass
@@ -399,7 +400,7 @@
     eq('impact: null without a goal', E.focusImpact(null, [], pI), null);
 
     // farm: souls by source vs lane opponents. Snapshot = [t, nw, k, d, a, dmg, lane, camps, creepKills, boxes, treasure, creepsAvail].
-    const sn = (lane, camps, boxes, treasure, kills, avail) => [720, 8000, 0, 0, 0, 0, lane, camps, kills, boxes, treasure, avail];
+    const sn = (lane, camps, boxes, treasure, kills, avail) => [540, 8000, 0, 0, 0, 0, lane, camps, kills, boxes, treasure, avail];
     const fp = (acct, team, laneId, snap, isMe) => ({ slot: acct, team, lane: laneId, acct, snaps: [snap], items: isMe ? [] : null, deaths: [] });
     const fg = (mine, opp1, opp2) => ({ m: { id: 1, t: 1, won: true }, L: null, D: { v: 4, dur: 1800, players: [
       fp(1, 0, 2, mine, true), fp(2, 0, 2, sn(2000, 500, 500, 0, 30, 36)), fp(3, 1, 2, opp1), fp(4, 1, 2, opp2), fp(5, 1, 1, sn(9999, 9999, 9999, 0, 36, 36)) ] } });
@@ -408,23 +409,23 @@
     eq('farmAt: lane creep efficiency, you vs lane opponents', [Math.round(f1.eff.me * 100), Math.round(f1.eff.opp * 100)], [89, 89]);
     eq('farmAt: opponents in other lanes are ignored', f1.nOpp, 2);
     eq('farmAt: a v3 snapshot (9 columns) has no farm data', E.farmAt({ dur: 1800, players: [{ team: 0, lane: 2, items: [], snaps: [[720, 1, 0, 0, 0, 0, 1, 1, 1]] }] }), null);
-    eq('farmAt: game shorter than 12:00 has no checkpoint', E.farmAt({ ...fg(sn(1, 1, 1, 1, 1, 1), sn(1, 1, 1, 1, 1, 1), sn(1, 1, 1, 1, 1, 1)).D, dur: 600 }), null);
+    eq('farmAt: game shorter than 9:00 has no checkpoint', E.farmAt({ ...fg(sn(1, 1, 1, 1, 1, 1), sn(1, 1, 1, 1, 1, 1), sn(1, 1, 1, 1, 1, 1)).D, dur: 539 }), null);
     const lanes = E.farmLanes(fg(sn(2400, 300, 100, 0, 32, 36), sn(2400, 700, 900, 0, 30, 36), sn(2400, 500, 700, 0, 34, 36)).D);
     eq('farmLanes: per-player souls per lane (both sides present only), flags your lane', lanes.map(l => [l.lane, l.yours, Math.round(l.mine), Math.round(l.theirs)]), [[2, true, 2900, 3800]]);
     eq('laneColor: 1/4/6 are Yellow/Blue/Green whichever team you are on', [E.laneColor(1), E.laneColor(4), E.laneColor(6), E.laneColor(2)], ['Yellow', 'Blue', 'Green', null]);
     eq('laneSide: ids 1/4/6 are fixed places, flipped for the other team', [E.laneSide(1, 0), E.laneSide(4, 0), E.laneSide(6, 0), E.laneSide(1, 1), E.laneSide(6, 1), E.laneSide(4, 1), E.laneSide(2, 0)], ['left', 'centre', 'right', 'right', 'left', 'centre', null]);
     const gd = { dur: 1800, players: [
-      { team: 0, lane: 6, hero: 11, acct: 1, items: [], snaps: [[720, 0, 0, 0, 0, 0, 1000, 200, 20, 100, 0, 30]] },
-      { team: 0, lane: 6, hero: 12, acct: 2, items: null, snaps: [[720, 0, 0, 0, 0, 0, 800, 100, 20, 0, 0, 30]] },
-      { team: 1, lane: 6, hero: 21, acct: 3, items: null, snaps: [[720, 0, 0, 0, 0, 0, 900, 50, 20, 300, 0, 30]] },
-      { team: 0, lane: 1, hero: 13, acct: 4, items: null, snaps: [[720, 0, 0, 0, 0, 0, 500, 500, 20, 0, 0, 30]] },
-      { team: 1, lane: 1, hero: 22, acct: 5, items: null, snaps: [[720, 0, 0, 0, 0, 0, 600, 400, 20, 0, 0, 30]] } ] };
-    const gl2 = E.farmLanes(gd, 720, 'camps');
+      { team: 0, lane: 6, hero: 11, acct: 1, items: [], snaps: [[540, 0, 0, 0, 0, 0, 1000, 200, 20, 100, 0, 30]] },
+      { team: 0, lane: 6, hero: 12, acct: 2, items: null, snaps: [[540, 0, 0, 0, 0, 0, 800, 100, 20, 0, 0, 30]] },
+      { team: 1, lane: 6, hero: 21, acct: 3, items: null, snaps: [[540, 0, 0, 0, 0, 0, 900, 50, 20, 300, 0, 30]] },
+      { team: 0, lane: 1, hero: 13, acct: 4, items: null, snaps: [[540, 0, 0, 0, 0, 0, 500, 500, 20, 0, 0, 30]] },
+      { team: 1, lane: 1, hero: 22, acct: 5, items: null, snaps: [[540, 0, 0, 0, 0, 0, 600, 400, 20, 0, 0, 30]] } ] };
+    const gl2 = E.farmLanes(gd, E.FARM_T, 'camps');
     eq('farmLanes: one source, ordered left to right with who was there', gl2.map(l => [l.side, l.yours, Math.round(l.mine), Math.round(l.theirs), l.mineHeroes.map(h => h.hero), l.theirHeroes.map(h => h.hero)]),
       [['left', false, 500, 400, [13], [22]], ['right', true, 150, 50, [11, 12], [21]]]);
     eq('farmLanes: only the you flag marks you', gl2[1].mineHeroes.map(h => h.you), [true, false]);
     const sr = E.farmSeries({ ...gd, players: gd.players.map(p => ({ ...p, snaps: [[360, 0, 0, 0, 0, 0, 300, 0, 9, 0, 0, 15], ...p.snaps] })) }, 'lane');
-    eq('farmSeries: you vs lane opponent at every snapshot', sr.map(r => [r.t, r.me, r.opp]), [[360, 300, 300], [720, 1000, 900]]);
+    eq('farmSeries: you vs lane opponent at every snapshot', sr.map(r => [r.t, r.me, r.opp]), [[360, 300, 300], [540, 1000, 900]]);
     eq('farmSeries: unknown source', E.farmSeries(gd, 'nope'), null);
     const prof = fgs => E.farmProfile(fgs);
     const mk = (n, boxesMine, boxesOpp) => Array.from({ length: n }, () => fg(sn(2400, 500, boxesMine, 0, 32, 36), sn(2400, 500, boxesOpp, 0, 32, 36), sn(2400, 500, boxesOpp, 0, 32, 36)));
@@ -434,8 +435,8 @@
     eq('farmProfile: matching camps and lane read even', [pr.src.find(x => x.key === 'camps').call, pr.src.find(x => x.key === 'lane').call], ['even', 'even']);
     const split = [...mk(6, 100, 800), ...mk(6, 800, 100)];
     eq('farmProfile: a gap that flips between halves is not called', E.farmProfile(split).src.find(x => x.key === 'boxes').call, 'even');
-    eq('habit jungle12: more camp+box souls than lane opponents', [E.habitById('jungle12').test(null, null, fg(sn(2400, 900, 900, 0, 32, 36), sn(2400, 500, 500, 0, 32, 36), sn(2400, 500, 500, 0, 32, 36)).D), E.habitById('jungle12').test(null, null, mk(1, 0, 800)[0].D)], [true, false]);
-    eq('habit creeps12: 80% of lane creeps', [E.habitById('creeps12').test(null, null, fg(sn(1, 1, 1, 0, 30, 36), sn(1, 1, 1, 0, 1, 36), sn(1, 1, 1, 0, 1, 36)).D), E.habitById('creeps12').test(null, null, fg(sn(1, 1, 1, 0, 20, 36), sn(1, 1, 1, 0, 1, 36), sn(1, 1, 1, 0, 1, 36)).D)], [true, false]);
+    eq('habit jungle9: more camp+box souls than lane opponents', [E.habitById('jungle9').test(null, null, fg(sn(2400, 900, 900, 0, 32, 36), sn(2400, 500, 500, 0, 32, 36), sn(2400, 500, 500, 0, 32, 36)).D), E.habitById('jungle9').test(null, null, mk(1, 0, 800)[0].D)], [true, false]);
+    eq('habit creeps9: 80% of lane creeps', [E.habitById('creeps9').test(null, null, fg(sn(1, 1, 1, 0, 30, 36), sn(1, 1, 1, 0, 1, 36), sn(1, 1, 1, 0, 1, 36)).D), E.habitById('creeps9').test(null, null, fg(sn(1, 1, 1, 0, 20, 36), sn(1, 1, 1, 0, 1, 36), sn(1, 1, 1, 0, 1, 36)).D)], [true, false]);
     const cd4 = E.compactMatchDetail({ duration_s: 100, players: [{ account_id: 7, player_slot: 1, team: 'Team0', assigned_lane: 1, items: [], stats: [{ time_stamp_s: 60, net_worth: 5, gold_lane_creep: 400, gold_lane_creep_orbs: 300, gold_neutral_creep: 50, gold_source_breakable_gold: 70, gold_treasure: 20, possible_creeps: 9, creep_kills: 8 }] }] }, 7);
     eq('detail v5: lane souls not double counted by orbs; boxes, treasure, creeps available kept; objective damage + souls lost (0 when absent)', cd4.players[0].snaps[0].slice(6), [400, 50, 8, 70, 20, 9, 0, 0]);
 
@@ -649,7 +650,7 @@
   {
     // squadRow from a small detail: me (1) and friend (2) on team 0, an enemy on team 1.
     const pl = (acct, team, deaths, items) => ({ acct, team, hero: acct, slot: acct, lane: 1, items: items || null, deaths,
-      snaps: [[0, 0, 0, 0, 0, 0, 0, 0, 0], [720, 5000, 0, 0, 0, 0, 0, 0, 0]] });
+      snaps: [[0, 0, 0, 0, 0, 0, 0, 0, 0], [540, 5000, 0, 0, 0, 0, 0, 0, 0]] });
     const D = { v: 3, dur: 1800, players: [pl(1, 0, [[300, 3, 0, 0, 2]], []), pl(2, 0, [[1000, 3, 0, 0, 2]]), pl(3, 1, [])] };
     const row = E.squadRow(D, { id: 9, t: 100, won: true }, null);
     eq('squad row: only my team, me + friend', row.team.map(s => s[0]), [1, 2]);
@@ -667,6 +668,50 @@
     const sc = E.scorecard(rows, 1, 2);
     eq('scorecard: I trail, plan targets my gaps', [sc.trailing, sc.plan.map(p => p.id)], ['me', ['early0']]);
     eq('scorecard: cost metric names the better player', sc.metrics.find(x => x.id === 'cost').better, 'them');
+  }
+
+  // ---------------------------------------------------------------- one lane checkpoint (#3): 9:00 everywhere
+  {
+    eq('checkpoint: LANE_END is 9:00 and farm reads at it', [E.LANE_END, E.FARM_T], [540, 540]);
+    const ME = 9, FR = 7;
+    // Snapshot = [t, souls, k, d, a, dmg, lane, camps, lastHits, boxes, treasure, creepsAvail, objDmg, soulsLost].
+    // The 12:00 snapshot deliberately says the opposite of the 9:00 one, so reading the wrong moment fails.
+    const sp = (t, souls, cs) => [t, souls, 0, 0, 0, 0, souls, 100, cs, 50, 0, 30, 0, 0];
+    const Dd = (deaths, cs) => ({ v: E.DETAIL_V, dur: 1800, objs: [], mbs: [], players: [
+      { slot: 1, team: 0, hero: 7, lane: 1, acct: ME, items: [], snaps: [sp(540, 5500, cs == null ? 19 : cs), sp(720, 8000, 90)], deaths },
+      { slot: 2, team: 0, hero: 8, lane: 4, acct: FR, items: null, snaps: [sp(540, 5000, 20), sp(720, 8000, 30)], deaths: [] },
+      { slot: 3, team: 1, hero: 11, lane: 1, acct: 5, items: null, snaps: [sp(540, 5000, 20), sp(720, 12000, 30)], deaths: [] } ] });
+    const at859 = [[539, 3, 0, 0, 9]], at900 = [[540, 3, 0, 0, 9]];
+    const t = (id, D) => E.habitById(id).test({ won: true, dur: 1800 }, null, D, {});
+    eq('checkpoint: a death at 8:59 breaks "no deaths before 9:00", one at 9:00 does not', [t('early0', Dd(at859)), t('early0', Dd(at900))], [false, true]);
+    eq('checkpoint: 2 deaths by 8:59 break ≤1 (legacy and rule), the 2nd at 9:00 does not',
+      [t('early1', Dd([[100, 3, 0, 0, 9], ...at859])), t('lane_le1', Dd([[100, 3, 0, 0, 9], ...at859])), t('early1', Dd([[100, 3, 0, 0, 9], ...at900])), t('lane_le1', Dd([[100, 3, 0, 0, 9], ...at900]))],
+      [false, false, true, true]);
+    eq('checkpoint: a 9:00 death is mid-game for ≤2 mid deaths, an 8:59 one is not', [E.habitById('mid_le2').test({}, null, Dd([...at900, [600, 3, 0, 0, 9], [700, 3, 0, 0, 9]]), {}), E.habitById('mid_le2').test({}, null, Dd([...at859, [600, 3, 0, 0, 9], [700, 3, 0, 0, 9]]), {})], [false, true]);
+    eq('checkpoint: ahead9 reads 9:00 (ahead), not 12:00 (behind)', t('ahead9', Dd([])), true);
+    eq('checkpoint: ahead9 / cs9 / farm need a game that reached 9:00', [t('ahead9', { ...Dd([]), dur: 539 }), t('cs9', { ...Dd([]), dur: 539 }), E.farmAt({ ...Dd([]), dur: 539 })], [null, null, null]);
+    eq('checkpoint: cs9 = 19+ last hits at 9:00 (25 by 12:00 scaled)', [t('cs9', Dd([], 19)), t('cs9', Dd([], 18))], [true, false]);
+    eq('checkpoint: farm is read at the 9:00 snapshot', [E.farmAt(Dd([])).t, E.farmAt(Dd([])).src[0].me, E.farmAt(Dd([])).src[0].opp], [540, 5500, 5000]);
+
+    // aggregate + the Gemini brief: one game with an 8:59 death (a win), one with a 9:00 death (a loss)
+    const pl = (team, o) => Object.assign([team, 30000, 5, 5, 8, 25000, 0, 7, 1000, 10000, 100, 5, 0, 1, 50, 0], o || {});
+    const lob = () => ({ v: E.LOBBY_V, me: 0, dur: 1800, win: 0, p: [pl(0, { 15: ME }), ...Array.from({ length: 5 }, () => pl(0)), ...Array.from({ length: 6 }, () => pl(1))] });
+    const A = E.aggregateGames([{ m: { id: 1, hero: 7, won: true }, L: lob(), D: Dd(at859) }, { m: { id: 2, hero: 7, won: false }, L: lob(), D: Dd(at900) }], {}, () => 'Haze');
+    eq('checkpoint: deaths before 9:00 split by wins / losses', [A.deaths.before9.win, A.deaths.before9.loss], [1, 0]);
+    eq('checkpoint: first death phase ends at 9:00', [A.deaths.byPhase[0].label, A.deaths.byPhase[0].all, A.deaths.byPhase[1].label, A.deaths.byPhase[1].all], ['0–9 min', 0.5, '9–20 min', 0.5]);
+    eq('checkpoint: lane souls compared at 9:00', [A.economy[1].t, A.economy[1].diff.all, A.economy[1].aheadRate.all], [540, 500, 1]);
+    eq('checkpoint: per-hero early deaths', A.heroes[0].before9PerGame, 0.5);
+    const B = E.analysisBrief(A, {});
+    eq('checkpoint: brief fields say 9 and nothing says 10', [B.deaths.before_9_min_per_game.all, B.heroes[0].deaths_before_9_per_game, JSON.stringify(B).includes('before_10'), B.souls_vs_lane_opponents[1].at], [0.5, 0.5, false, '9:00']);
+
+    // friends: duo early deaths and the squad row
+    const du = (D, won) => E.duo([{ m: { id: 1, won: !!won }, L: null, D }], ME, FR, 'early0', {});
+    eq('checkpoint: duo early deaths count 8:59, not 9:00', [du(Dd(at859)).meEarly, du(Dd(at900)).meEarly, du(Dd(at859)).themEarly], [1, 0, 0]);
+    const sq = D => E.squadRow(D, { id: 9, t: 100, won: true }, null).team.find(s => s[0] === ME);
+    eq('checkpoint: squad row early deaths + ahead at 9:00', [sq(Dd(at859))[2], sq(Dd(at900))[2], sq(Dd(at900))[3]], [1, 0, 1]);
+    eq('checkpoint: squad rows rebuild once for the new checkpoint', E.SQUAD_V, 2);
+    eq('checkpoint: scorecard metrics read 9:00', E.scorecard([], ME, FR).metrics.slice(0, 2).map(x => x.id), ['early0', 'ahead9']);
+    ok('checkpoint: no Engine export is named for 10:00 or 12:00', !Object.keys(E).some(k => /(before|ahead|cs|jungle|creeps)1[02]/.test(k)), Object.keys(E));
   }
 
   // ---------------------------------------------------------------- match tags

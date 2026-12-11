@@ -591,7 +591,7 @@
       host.innerHTML = mast + `<p class="muted coach-busy"><span class="spin" aria-hidden="true"></span>Reading match details… ${have}/${games.length}</p>`;
       return;
     }
-    const econ12 = A.economy.find(e => e.t === 720), econ20 = A.economy.find(e => e.t === 1200);
+    const econ12 = A.economy.find(e => e.t === E.LANE_END), econ20 = A.economy.find(e => e.t === 1200);
     const maxPhase = Math.max(0.1, ...A.deaths.byPhase.flatMap(p => [p.win || 0, p.loss || 0]));
     const bar = (v, cls) => `<span class="pbar"><span class="${cls}" style="width:${v == null ? 0 : Math.round(100 * v / maxPhase)}%"></span></span>`;
     const pickBtn = `<button type="button" class="btn ghost-btn sm" data-focus="coach"${busy ? ' disabled' : ''}>${st.coach.key ? 'Let the coach pick' : 'Pick for me'}</button>`;
@@ -610,7 +610,7 @@
         ${sh('Your wins vs your losses')}
         <div class="ledger l3">
           ${wl('Deaths a game', A.deaths.perGame, one, 'lower')}
-          ${wl('Deaths before 10:00', A.deaths.before10, one, 'lower')}
+          ${wl('Deaths before 10:00', A.deaths.before9, one, 'lower')}
           ${wl('Souls vs lane · 12:00', econ12 ? econ12.diff : {}, sgn, 'higher', econ12 && econ12.aheadRate.all != null ? `ahead in ${c.pct(econ12.aheadRate.all)}` : '')}
           ${wl('Souls vs lane · 20:00', econ20 ? econ20.diff : {}, sgn, 'higher', econ20 && econ20.aheadRate.all != null ? `ahead in ${c.pct(econ20.aheadRate.all)}` : '')}
           ${wl('Souls vs lane · 20–30 min', A.lateSwing, sgn, 'higher', A.lateSwing.n ? `${A.lateSwing.n} games` : '', src('yours', 'Souls you gained between 20:00 and 30:00 minus your lane opponents’, in games that reached 30:00.'))}
@@ -1342,7 +1342,7 @@
       <section class="ov-sec">${sh(`Deaths on ${name}`)}
         <div class="ledger l3">
           ${wlFig('Deaths a game', d.perGame, r1, 'lower', `${r1(d.perGame.all)} overall`)}
-          ${wlFig('Deaths before 10:00', d.before10, r1, 'lower', `${r1(d.before10.all)} overall`)}
+          ${wlFig('Deaths before 10:00', d.before9, r1, 'lower', `${r1(d.before9.all)} overall`)}
           <div class="fig"><div class="fig-v">${d.fastShare == null ? '—' : c.pct(d.fastShare)}</div><div class="t-label">Caught out ${src('yours', `Deaths within ${E.FAST_DEATH_S}s of first taking damage.`)}</div><div class="t-sub">of deaths · ≤${E.FAST_DEATH_S}s</div></div>
         </div>
         ${d.killers.length ? `<div class="num-line killers"><span class="t-label">Killed most by</span>${d.killers.slice(0, 3).map(k => `<span>${icon(c, k.hero, 18)} ${c.esc(k.name)} <b>${k.n}</b></span>`).join('')}${d.zones.length ? `<span class="t-label">Where</span><span>${c.esc(d.zones[0].zone)} <b>${c.pct(d.zones[0].share)}</b></span>` : ''}</div>` : ''}
