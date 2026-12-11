@@ -957,7 +957,10 @@
         s.gold_source_breakable_gold || 0, s.gold_treasure || 0, s.possible_creeps || 0, s.boss_damage || 0, s.gold_death_loss || 0]),
       items: p.account_id === accountId ? (p.items || []).map(x => [x.game_time_s, x.item_id, x.sold_time_s || 0]) : null,
       deaths: (p.death_details || []).map(d => [d.game_time_s, d.killer_player_slot,
-        Math.round((d.death_pos || [])[0] || 0), Math.round((d.death_pos || [])[1] || 0), Math.round((d.time_to_kill_s || 0) * 10) / 10]),
+        Math.round((d.death_pos || [])[0] || 0), Math.round((d.death_pos || [])[1] || 0), Math.round((d.time_to_kill_s || 0) * 10) / 10,
+        // [5] seconds dead (death_duration_s), for farm missed while dead (#4). Added without a DETAIL_V bump, so details
+        // cached before it have no [5]; readers fall back to EARLY_RESPAWN_S rather than re-fetching every match.
+        d.death_duration_s == null ? null : Math.round(d.death_duration_s)]),
     }));
     const me = players.find(p => p.acct === accountId);
     if (!me) return null;
@@ -1502,6 +1505,56 @@
     return out.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta)).slice(0, n || 3).sort((x, y) => x.from - y.from);
   }
 
+  /* ---- souls of farm lost to early deaths (#4) ----
+     Owner rule: deaths in the laning phase are never the player's fault; they are context, given as one number.
+     So this is a neutral figure with no good/bad call, no threshold and no tone attached.
+     souls = dropped + missed, for your deaths before t (default LANE_END, 9:00; a death AT t is not early, as everywhere):
+     - dropped: what the API counts as souls lost on death (stats gold_death_loss, snapshot column 13, DETAIL_V 5).
+       It is cumulative and only grows in snapshot intervals that hold a death (checked on match 133394875: 45 of 45
+       increases had a death, 16 of 61 death intervals lost 0), so each early death gets the increase of the interval
+       (prev snapshot, next snapshot] it falls in, shared equally with every death of yours in that interval. Null when
+       the detail predates column 13; a death after the last snapshot adds 0 (nothing measured it).
+     - missed: seconds dead × your own lane farm rate, i.e. lane creep souls (column 6) at the last snapshot at or before
+       t divided by that snapshot's time. That rate counts the time dead and before the first wave, so it reads low
+       rather than high. Seconds dead are death_duration_s (death tuple [5]), capped at the end of the game.
+     EARLY_RESPAWN_S: the stand-in for deaths cached before [5] existed: the mean of the 13 deaths before 9:00 in match
+     133394875 (all 12 players; 8 to 20 s, 8 s before ~4:20 and 12 to 20 s after). `est` counts deaths that used it.
+     The match page mock (#25) asked for earlyDeathCost(D, W, 600) from deathCosts().souls, the model's average swing for
+     a death; this measures the souls this game actually lost instead, and takes the cutoff as t so 10:00 stays an option. */
+  const EARLY_RESPAWN_S = 10;
+  function earlyDeathCost(D, t) {
+    t = t == null ? LANE_END : t;
+    const me = meOf(D);
+    if (!me || !me.snaps) return null;
+    const all = me.deaths || [], early = all.filter(d => d[0] < t);
+    const snaps = me.snaps, hasLoss = snaps.length > 0 && snaps.every(s => s.length >= 14);
+    let dropped = hasLoss ? 0 : null, deadS = 0, est = 0;
+    for (const d of early) {
+      if (hasLoss) {
+        const i = snaps.findIndex(s => s[0] >= d[0]);
+        if (i >= 0) {
+          const from = i > 0 ? snaps[i - 1][0] : -Infinity, base = i > 0 ? snaps[i - 1][13] : 0;
+          const shared = all.filter(x => x[0] > from && x[0] <= snaps[i][0]).length;
+          dropped += (snaps[i][13] - base) / shared;
+        }
+      }
+      const dead = d[5] == null ? (est++, EARLY_RESPAWN_S) : d[5];
+      deadS += Math.max(0, Math.min(dead, (D.dur || Infinity) - d[0]));
+    }
+    const lane = snapAtT(me, t);
+    const rate = lane && lane[0] > 0 ? lane[6] / lane[0] : 0;
+    const missed = Math.round(rate * deadS);
+    if (dropped != null) dropped = Math.round(dropped);
+    return { n: early.length, souls: (dropped || 0) + missed, dropped, missed, deadS, est };
+  }
+  /* Over a set of games ([{ D }] entries as Coach and the recap hold them, or bare details): the mean souls lost per game
+     and the mean early deaths, over the games that have detail (n). Games without detail are left out, not counted as 0. */
+  function earlyDeathCostMean(entries, t) {
+    const rows = (entries || []).map(e => earlyDeathCost(e && e.players ? e : e && e.D, t)).filter(Boolean);
+    if (!rows.length) return { n: 0, souls: null, deaths: null };
+    return { n: rows.length, souls: Math.round(mean(rows.map(r => r.souls))), deaths: mean(rows.map(r => r.n)) };
+  }
+
   // ---------------------------------------------------------------- overall analysis (last N games)
 
   /* Patterns across many games, counted here (free, exact) so the AI only has to read one
@@ -1974,6 +2027,7 @@
 
   const Engine = {
     freshness,
+    EARLY_RESPAWN_S, earlyDeathCost, earlyDeathCostMean,
     SQUAD_V, SQUAD_DAYS, BOARD_MIN, squadRow, versus, friendBoard, scorecard, DUO_SYSTEM, DUO_SCHEMA, duoBrief,
     earlyRates, nextRankPlan, calibration, lastSession, FRIEND_MIN, friendStats, asPlayer, duo,
     DETAIL_V, wpAt, wpWeights, gapsAt, winTimeline, deathCosts, turningPoints,

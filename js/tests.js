@@ -376,7 +376,7 @@
       ],
     };
     const D = E.compactMatchDetail(meta, ME);
-    eq('detail keeps my deaths', D.players[0].deaths, [[283, 2, 7000, 500, 3.1]]);
+    eq('detail keeps my deaths (no death_duration_s -> null seconds dead)', D.players[0].deaths, [[283, 2, 7000, 500, 3.1, null]]);
     eq('detail drops other players’ items', D.players[1].items, null);
     const pl = (team, o) => Object.assign([team, 10000, 2, 1, 1, 4000, 0, 7, 500, 0, 0, 0, 0, 4, 50, 0], o || {});
     const L = { v: E.LOBBY_V, me: 0, avgBadge: 43, dur: 1500, win: 1, p: [pl(0, { 7: 7, 15: ME }), pl(1, { 7: 8, 15: 2 })] };
@@ -993,6 +993,50 @@
     eq('quiz: a 9:00-20:00 death with nobody else dying within 10 s is "died alone", asked 3 s before the first hit', QZ.map(m => [m.kind, m.t]), [['lone', 690]]);
     const qq = Rv.quizQuestion(Q, QZ[0], i => 'H' + i, () => [0.07, 0.07]);
     eq('quiz: cites its rulebook rule and what it is worth', [qq.rule, qq.worth, qq.opts.find(o => o.verdict === 'good').id], ['mid_nolone', '+7', 'back']);
+  }
+
+  // ---------------------------------------------------------------- souls of farm lost to early deaths (#4)
+  {
+    // snapshot: [t, souls, k, d, a, dmg, lane, jungle, lh, box, treasure, possible, objDmg, soulsLostToDeaths]
+    const sn = (t, lane, loss) => [t, 0, 0, 0, 0, 0, lane, 0, 0, 0, 0, 0, 0, loss];
+    const det = (snaps, deaths, dur) => ({ v: E.DETAIL_V, dur: dur || 1800, players: [
+      { slot: 1, team: 0, lane: 4, items: [], snaps, deaths },
+      { slot: 2, team: 1, lane: 4, items: null, snaps: [sn(300, 9999, 9999)], deaths: [[100, 1, 0, 0, 1, 30]] }] });
+    const dth = (t, dead) => [t, 2, 0, 0, 1, dead];
+    const S2 = [sn(300, 1500, 200), sn(600, 3000, 500)];
+
+    eq('earlyDeathCost: no detail -> null', [E.earlyDeathCost(null), E.earlyDeathCost({ dur: 900, players: [{ slot: 1, items: null, snaps: [] }] })], [null, null]);
+    eq('earlyDeathCost: no early deaths -> 0 souls', E.earlyDeathCost(det(S2, [dth(700, 30)])), { n: 0, souls: 0, dropped: 0, missed: 0, deadS: 0, est: 0 });
+    // Hand-built: lane rate at 9:00 = 1500 souls / 300 s = 5/s. Death at 1:40 (10 s dead) drops the 0-5:00 interval's 200;
+    // death at 6:40 (20 s dead) drops the 5:00-10:00 interval's 300. Missed = 5 x 30 = 150. Total 200 + 300 + 150.
+    eq('earlyDeathCost: 2 early deaths -> dropped + missed farm, exactly',
+      E.earlyDeathCost(det(S2, [dth(100, 10), dth(400, 20)])), { n: 2, souls: 650, dropped: 500, missed: 150, deadS: 30, est: 0 });
+    eq('earlyDeathCost: only your deaths count, not the lane opponent’s', E.earlyDeathCost(det(S2, [])).souls, 0);
+    eq('earlyDeathCost: a death at 9:00 is not early, 8:59 is', [E.earlyDeathCost(det(S2, [dth(540, 10)])).n, E.earlyDeathCost(det(S2, [dth(539, 10)])).n], [0, 1]);
+    // Two deaths in one snapshot interval share its loss: the early one (8:20) gets half of 300, the 9:20 one isn't counted.
+    eq('earlyDeathCost: a loss shared by two deaths in one interval is split', E.earlyDeathCost(det(S2, [dth(500, 0), dth(560, 0)])).dropped, 150);
+    eq('earlyDeathCost: cutoff is a parameter (10:00 counts a 9:20 death)', E.earlyDeathCost(det(S2, [dth(500, 0), dth(560, 0)]), 600).dropped, 300);
+    eq('earlyDeathCost: detail cached before seconds dead -> EARLY_RESPAWN_S, counted in est',
+      E.earlyDeathCost(det(S2, [[100, 2, 0, 0, 1]])), { n: 1, souls: 200 + 5 * E.EARLY_RESPAWN_S, dropped: 200, missed: 5 * E.EARLY_RESPAWN_S, deadS: E.EARLY_RESPAWN_S, est: 1 });
+    { const old = det(S2.map(s => s.slice(0, 12)), [dth(100, 10)]);
+      eq('earlyDeathCost: no gold_death_loss column -> dropped null, souls = missed farm', [E.earlyDeathCost(old).dropped, E.earlyDeathCost(old).souls], [null, 50]); }
+    eq('earlyDeathCost: time dead is capped at the end of the game', E.earlyDeathCost(det(S2, [dth(100, 60)], 120)).deadS, 20);
+    eq('earlyDeathCost: a death after the last snapshot drops nothing measured', E.earlyDeathCost(det([sn(300, 1500, 200)], [dth(400, 0)])).dropped, 0);
+    // Real case, match 133394875 (account 186993885, 2026-12 fetch): your snapshots and deaths as the API gave them.
+    // Before 9:00: 2:24 (8 s dead, the 0-3:00 interval lost 107) and 7:24 (13 s, 6:00-9:00 lost 0, shared with the 9:00
+    // death). Lane rate 2523 / 540 s; 21 s dead -> 98 missed. 107 + 98 = 205.
+    { const R = det([sn(180, 547, 107), sn(360, 1636, 107), sn(540, 2523, 107), sn(720, 3070, 107), sn(900, 3649, 787)],
+        [dth(144, 8), dth(444, 13), dth(540, 16), dth(572, 17), dth(848, 40)], 2507);
+      eq('earlyDeathCost: real match 133394875', E.earlyDeathCost(R), { n: 2, souls: 205, dropped: 107, missed: 98, deadS: 21, est: 0 });
+      ok('earlyDeathCost: neutral context, no verdict or tone field', !/good|bad|flag|tone|verdict|call/i.test(Object.keys(E.earlyDeathCost(R)).join(' ')));
+      eq('earlyDeathCostMean: mean per game over games with detail; no-detail games left out',
+        E.earlyDeathCostMean([{ D: R }, { D: det(S2, []) }, { D: null }, { D: det(S2, [dth(100, 10), dth(400, 20)]) }]),
+        { n: 3, souls: Math.round((205 + 0 + 650) / 3), deaths: 4 / 3 }); }
+    eq('earlyDeathCostMean: 0 games -> n 0, no number', E.earlyDeathCostMean([]), { n: 0, souls: null, deaths: null });
+    eq('earlyDeathCostMean: 1 game is that game', E.earlyDeathCostMean([det(S2, [dth(100, 10)])]), { n: 1, souls: 250, deaths: 1 });
+    { const cd = E.compactMatchDetail({ duration_s: 600, players: [{ account_id: 7, player_slot: 1, team: 'Team0', items: [], stats: [],
+        death_details: [{ game_time_s: 144, killer_player_slot: 8, death_pos: [0, 0, 0], time_to_kill_s: 2, death_duration_s: 8.4 }] }] }, 7);
+      eq('detail keeps seconds dead (death_duration_s) as death [5]', cd.players[0].deaths[0][5], 8); }
   }
 
   // ---------------------------------------------------------------- report
