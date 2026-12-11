@@ -427,6 +427,25 @@
     return { n, wins, wr, per, now, steps, tierUp, dir: per > 0.005 ? 1 : per < -0.005 ? -1 : 0 };
   }
 
+  /* One direction on Overview (#12): the verdict owns it. verdict() only moves off 'holding' when a signal clears
+     its own standard error, so it is the more careful of the two; the outlook's drift is a population fit that can
+     point up for a player whose own games say slipping. headlineDir(v): improving 1, holding 0, slipping -1,
+     unknown or no verdict null. */
+  const HEADLINE_DIR = { improving: 1, holding: 0, slipping: -1 };
+  const headlineDir = v => (v && v.call in HEADLINE_DIR ? HEADLINE_DIR[v.call] : null);
+
+  /* rankOutlook made to defer to the headline. pj: rankOutlook(...) or null; dir: headlineDir(v).
+     The outlook keeps its ranges (a spread of where players like you ended up is not a direction), but its midpoint
+     badges and the tier-up line are a direction, so they show only when the fit's own sign agrees with the headline.
+     dir is the headline's (views colour from it); modelDir is the fit's own sign, kept for the info text. */
+  function outlookFor(pj, dir) {
+    if (!pj) return null;
+    const d = dir == null ? null : dir, agrees = d != null && pj.dir === d;
+    return { ...pj, modelDir: pj.dir, dir: d, agrees,
+      steps: pj.steps.map(s => ({ ...s, badge: agrees ? s.badge : null })),
+      tierUp: agrees && d === 1 ? pj.tierUp : null };
+  }
+
   /* The rank you played at in each match, for the Matches list and the match page. A ranked game: its own badge
      ('ranked'). A placement game before you had a badge: 'placement'. An unranked game (or a ranked one with no
      badge on record): your latest ranked badge before it ('before'), or nothing if you had none yet.
@@ -1988,6 +2007,7 @@
     ACCOUNT_ID, MIN_HERO_GAMES, COMPARE_N, TIER_NAMES,
     ladder, normalizeMatch, normalizeHistory, matchFromMeta, mergeAdded, compactLobby, lobbyStats, perfScores, classify,
     seasonOf, sessionOf, windowsFor, summarize, rankUnit, verdict, NOISE_Z, VERDICT_MIN_N, rankSeries, heroBreakdown, badgeName,
+    headlineDir, outlookFor,
   };
   root.Engine = Engine;
   if (typeof module === 'object' && module.exports) module.exports = Engine;

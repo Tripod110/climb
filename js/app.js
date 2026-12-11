@@ -90,10 +90,12 @@
     const prev = w.prev.length ? E.summarize(w.prev, perf, state.lobbies) : null;
     const curRanked = E.summarize(w.cur.filter(m => m.mode === 'ranked'), perf, state.lobbies);
     const v = E.verdict(cur, prev, E.rankUnit(season));
+    // One direction on Overview (#12): the outlook defers to the verdict's call.
+    const dir = E.headlineDir(v), outlook = E.outlookFor(E.rankOutlook(ranked), dir);
     const seasonSum = E.summarize(season, perf, state.lobbies);
     const lastRanked = ranked[ranked.length - 1];
     const badge = (state.profile && state.profile.badge) || (lastRanked && lastRanked.badge) || null;
-    return { all, ranked, season, scope, allMode, pool, perf, w, cur, prev, curRanked, v, seasonSum, badge, ranks: E.matchRanks(all) };
+    return { all, ranked, season, scope, allMode, pool, perf, w, cur, prev, curRanked, v, dir, outlook, seasonSum, badge, ranks: E.matchRanks(all) };
   }
 
   // ---------------------------------------------------------------- context handed to views

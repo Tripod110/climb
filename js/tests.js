@@ -639,6 +639,32 @@
     eq('outlook: 20% over 40 games is about flat (Season 1 players drifted up even at 50%)', E.rankOutlook(ol(40, 8, 42)).dir, 0);
     eq('outlook: needs 15 ranked games; placement and unranked ignored', [E.rankOutlook(ol(14, 7, 42)), E.rankOutlook([...ol(14, 7, 42), { id: 99, t: 99, mode: 'unranked', badge: 42 }, { id: 98, t: 98, mode: 'ranked', calib: 3, badge: 0 }])], [null, null]);
     eq('outlook: clamped at Eternus 6', E.rankOutlook(ol(40, 40, 116)).steps.map(s => s.hi), [116, 116, 116]);
+    // #12: the verdict owns direction; the outlook only shows ranges when its own sign disagrees.
+    eq('headlineDir: the verdict call as a sign', ['improving', 'holding', 'slipping', 'unknown'].map(call => E.headlineDir({ call })), [1, 0, -1, null]);
+    eq('headlineDir: no verdict = no direction', [E.headlineDir(null), E.headlineDir(undefined)], [null, null]);
+    const pjUp = E.rankOutlook(ol(40, 12, 42));
+    eq('outlook vs verdict: 12–28 used to point up (the old disagreement)', pjUp.dir, 1);
+    // A losing window through the real verdict (same shape as the verdict block's good/bad windows, own ids).
+    const PV = new Map(), mv = (id, won, score, delta) => { PV.set(id, { score }); return { id, won, delta }; };
+    const vGood = [0.8, 0.5, 0.3, 0.6, 0.9, 0.4, 0.7, 0.2].map((x, i) => mv(900 + i, i !== 2 && i !== 7, x, i !== 2 && i !== 7 ? 400 : -300));
+    const vBad = [-0.6, -0.4, -0.5, 0.1, -0.7, -0.3, -0.2, -0.5].map((x, i) => mv(910 + i, i === 2 || i === 6, x, i === 2 || i === 6 ? 300 : -300));
+    const vLose = E.verdict(E.summarize(vBad, PV), E.summarize(vGood, PV), 300);
+    eq('outlook vs verdict: the losing window reads slipping', vLose.call, 'slipping');
+    const oLose = E.outlookFor(pjUp, E.headlineDir(vLose));
+    eq('outlook vs verdict: they now agree (headline dir, no badges, no tier-up)', [oLose.dir, oLose.modelDir, oLose.agrees, oLose.steps.map(s => s.badge), oLose.tierUp], [-1, 1, false, [null, null, null], null]);
+    eq('outlook vs verdict: ranges are kept', oLose.steps.map(s => [s.lo, s.hi]), pjUp.steps.map(s => [s.lo, s.hi]));
+    const oHold = E.outlookFor(pjUp, 0);
+    eq('outlook vs verdict: holding also hides the up badges (flat, not up)', [oHold.dir, oHold.agrees, oHold.steps.every(s => s.badge == null), oHold.tierUp], [0, false, true, null]);
+    const pjWin = E.rankOutlook(ol(40, 28, 42)), oWin = E.outlookFor(pjWin, E.headlineDir({ call: 'improving' }));
+    eq('outlook vs verdict: agreement keeps the badges and the tier-up', [oWin.dir, oWin.agrees, oWin.steps.map(s => s.badge), oWin.tierUp], [1, true, pjWin.steps.map(s => s.badge), pjWin.tierUp]);
+    ok('outlook vs verdict: agreement badges are real', oWin.steps.every(s => s.badge > 42) && oWin.tierUp && oWin.tierUp.badge === 51, oWin);
+    const oUnk = E.outlookFor(pjUp, E.headlineDir({ call: 'unknown' }));
+    eq('outlook vs verdict: unknown verdict = no direction, ranges only', [oUnk.dir, oUnk.agrees, oUnk.steps.every(s => s.badge == null), oUnk.tierUp], [null, false, true, null]);
+    eq('outlook vs verdict: calibrating (placement games only) gives no outlook', [E.rankOutlook(ol(20, 10, 0).map(m => ({ ...m, calib: 1 }))), E.outlookFor(null, 1)], [null, null]);
+    eq('outlook vs verdict: unranked (no ranked games) gives no outlook', E.outlookFor(E.rankOutlook([{ id: 1, t: 1, mode: 'unranked', badge: 42, won: true }]), 1), null);
+    const pjTop = E.rankOutlook(ol(40, 40, 116)), oTopUp = E.outlookFor(pjTop, 1), oTopDown = E.outlookFor(pjTop, -1);
+    eq('outlook vs verdict: Eternus 6 improving keeps badges, no tier above', [oTopUp.dir, oTopUp.tierUp, oTopUp.steps.map(s => [s.badge, s.lo, s.hi])], [1, null, [[116, 116, 116], [116, 116, 116], [116, 116, 116]]]);
+    eq('outlook vs verdict: Eternus 6 slipping is a range only, never above the top', [oTopDown.dir, oTopDown.steps.every(s => s.badge == null && s.hi <= 116), oTopDown.tierUp], [-1, true, null]);
     eq('forecast: calibration and unranked games are ignored', E.rankForecast([...climbing, ...climbing.map(m => ({ ...m, calib: true })), { id: 1, t: 1, mode: 'unranked', badge: 50 }]).n, 31);
   }
 
