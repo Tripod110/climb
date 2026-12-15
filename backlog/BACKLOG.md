@@ -709,16 +709,6 @@ depends: -
 - [ ] Runtime-cached GETs are keyed to the cache version so a release drops them
 - [ ] Checked on an https preview or described in the test plan (the SW only registers over https)
 
-### M3-16 Phone nav shows Friends
-
-labels: type:bug, area:ui, P0, agent:design-system-specialist
-depends: -
-
-At 375px the nav needs 412px in 351px and Friends is hidden (style.css ~596).
-
-- [ ] Every tab is reachable at 375px without scrolling the nav (bottom tab bar or tighter nav, no dropdown)
-- [ ] Screenshots at 375px and 1200px
-
 ### M3-17 Film room as a grid on phones
 
 labels: type:bug, area:ui, P1, agent:design-system-specialist
