@@ -674,7 +674,8 @@
     const fig = f => f.kind === 'hero' ? [c.pct(f.me) + ' wins', `${f.n} games · ${c.pct(f.ref)} on everyone else`]
       : f.kind === 'farm' ? [c.signed(Math.round(f.me - f.ref)) + ' souls', 'a game, 9:00–20:00 · vs the lobby']
       : f.id === 'mid_bank' && f.fig ? [`${c.fmtInt(f.fig.me)} souls lost`, `by 20:00 · lobby ${c.fmtInt(f.fig.ref)}`]
-      : [c.pct(f.me) + ' of games', `lobby ${c.pct(f.ref)}`];
+      : f.id === 'mid_obj' && f.fig ? [`${c.fmtInt(f.fig.me)} damage`, `to objectives by 20:00 · lobby ${c.fmtInt(f.fig.ref)}`]
+      : ['in ' + c.pct(f.me) + ' of games', `lobby ${c.pct(f.ref)}`];
     const note = f => f.kind === 'hero' ? `Your win rate on this hero over the last ${R.days} days against your win rate on every other hero. You picked it in ${f.played} of your last ${f.of} games.`
       : f.kind === 'farm' ? `Souls you gained between 9:00 and 20:00 minus the average of the other 11 players, over ${f.n} games.`
       : `${E.habitById(f.id).label}. You did this in ${c.pct(f.me)} of ${f.n} games; the other 11 players in those same games did it ${c.pct(f.ref)} of the time.`;
@@ -688,19 +689,19 @@
     const fix = x => {
       const id = x.bad && x.bad.kind === 'rule' ? x.bad.id : null, hits = x.week.filter(Boolean).length, w = x.bad && x.bad.worth;
       return `<div class="rep-so"><div class="rep-k">So</div><h3>${so(x)}</h3>${how(x) ? `<p>${how(x)}</p>` : ''}
-        <div class="rep-week"><span class="rep-sq" aria-hidden="true">${x.week.map(p => `<i class="${p ? 'y' : ''}"></i>`).join('')}</span><span>${hits} of your last ${x.week.length}</span></div>
+        <div class="rep-week"><span class="rep-sq" aria-hidden="true">${x.week.map(p => `<i class="${p ? 'y' : ''}"></i>`).join('')}</span><span>${x.bad && x.bad.kind === 'hero' ? `Off ${nm(x.bad)}` : x.good && x.good.kind === 'hero' ? `On ${nm(x.good)}` : 'Done'} in ${hits} of your last ${x.week.length}</span></div>
         ${w >= 0.5 ? `<div class="rep-sub">Worth about ${w.toFixed(1)} wins per 100 games</div>` : ''}
         ${id ? (active === id ? '<a class="rep-btn on" href="#/coach">Your focus</a>' : `<button type="button" class="rep-btn" data-pick="${id}">${active ? 'Switch focus to this' : 'Make it my focus'}</button>`) : ''}</div>`;
     };
     const lead = R.notes[0], leak = lead && lead.bad;
     const h1 = !lead ? 'Nothing stands out yet.' : leak ? so(lead) : 'Keep doing what you’re doing.';
     const lede = !lead ? 'You play like the rest of your lobby on everything Climb checks.' : leak ? `${lead.good ? `You ${good(lead.good)}. Then you ` : 'You '}${bad(leak)}.` : `You ${good(lead.good)}, and no leak is clear enough to call.`;
-    const f = R.foe;
+    const f = st.busy ? null : R.foe;   // needs every lobby: a half-loaded list names the wrong hero
     host.innerHTML = `<div class="rep">${top}
       <section class="rep-head"><div class="rep-k">The state of your game</div><h1>${h1}</h1><p class="rep-lede">${lede}</p></section>
       ${R.notes.map((x, i) => `<section class="rep-note"><span class="rep-i" aria-hidden="true">${i + 1}</span>
         ${x.good ? side(x.good, 'g', 'You’re good at', cap(good(x.good))) : '<div class="rep-side none"><div class="rep-k">You’re good at</div><p class="muted">Nothing clear here yet</p></div>'}
-        ${x.bad ? side(x.bad, 'b', 'But you', cap(bad(x.bad))) : '<div class="rep-side none"><div class="rep-k">But you</div><p class="muted">No leak found here</p></div>'}
+        ${x.bad ? side(x.bad, 'b', 'But you', cap(bad(x.bad))) : '<div class="rep-side none b"><div class="rep-k">But you</div><p class="muted">No leak found here</p></div>'}
         ${fix(x)}</section>`).join('')}
       ${f ? `<section class="rep-foe"><div class="rep-k">Who beats you</div><div>${f.called ? `<b>${nm(f)}.</b>` : '<b>Nobody in particular.</b> Closest is ' + nm(f) + ':'} you win ${c.pct(f.me)} of ${f.n} games against them, ${c.pct(f.ref)} against everyone else.</div></section>` : ''}
     </div>`;
