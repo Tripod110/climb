@@ -1045,6 +1045,61 @@
       eq('detail keeps seconds dead (death_duration_s) as death [5]', cd.players[0].deaths[0][5], 8); }
   }
 
+  // ---------------------------------------------------------------- the state of your game (coachReport)
+  {
+    // 12 players; seat 0 is you. o(i) -> { lost, obj, mid } overrides for game i. Everyone else: lost 500, obj 2000, mid gain 10,000.
+    const snap = (t, souls, obj, lost) => [t, souls, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, obj, lost];
+    const game = (i, o) => ({ m: { id: i, t: 1000 + i * 4000, hero: 1, won: i % 2 === 0, dur: 1800, d: 1 }, L: null,
+      D: { v: E.DETAIL_V, dur: 1800, win: 0, players: Array.from({ length: 12 }, (_, s) => {
+        const x = s === 0 ? Object.assign({ lost: 500, obj: 2000, mid: 10000 }, o) : { lost: 500 + s, obj: 2000 + (s % 2 ? 10 : -10), mid: 10000 };
+        return { slot: s, team: s < 6 ? 0 : 1, hero: s + 1, lane: 1, acct: s, items: s === 0 ? [] : null, deaths: [],
+          snaps: [snap(540, 5000, 0, 0), snap(1200, 5000 + x.mid, x.obj, x.lost)] };
+      }) } });
+    const run = (n, f, games) => { const es = Array.from({ length: n }, (_, i) => game(i, f(i))); return E.coachReport(es, games || es.map(e => e.m), {}, {}, 62, 1000 + n * 4000); };
+    const note = (r, t) => r.notes.find(x => x.topic === t);
+
+    eq('report: under 15 games with detail is not ready', (r => [r.ready, r.need, r.notes.length])(run(10, () => ({}))), [false, 5, 0]);
+    // Farm ahead by 1,000 ± noise in every game, and lose more souls to deaths than the lobby in 9 of 10.
+    const r = run(40, i => ({ mid: 11000 + (i % 5) * 50, lost: i % 10 === 0 ? 100 : 900 }));
+    const souls = note(r, 'souls');
+    eq('report: pairs a strength with the leak in the same topic', [souls.good.id, souls.bad.id, souls.good.level, souls.bad.level], ['farm_mid', 'mid_bank', 'sure', 'sure']);
+    near('report: keep rate is your own', souls.bad.me, 0.1);
+    near('report: the 20:00 figure is your average', souls.bad.fig.me, 820);
+    near('report: worth = (70% − your rate) × the middle of the proven range × 100', souls.bad.worth, 100 * 0.6 * (E.ruleWorth('mid_bank', 62)[0] + E.ruleWorth('mid_bank', 62)[1]) / 2, 1e-6);
+    near('report: farm compares with the lobby average', souls.good.ref, 10000);
+    eq('report: week is the last 5 games on the leak', souls.week, [false, false, false, false, false]);
+    // Same average leak, but only in the first half of the games: the second half is the other way round.
+    eq('report: a leak that flips between halves is not called', (note(run(40, i => ({ lost: i < 28 ? 900 : 100, mid: 10000 })), 'souls') || {}).bad || null, null);
+    const early = Array.from({ length: 40 }, (_, i) => { const g = game(i, {}); g.D.players[0].deaths = [[100, 7, 0, 0, 20], [200, 7, 0, 0, 20], [300, 7, 0, 0, 20]]; return g; });
+    ok('report: deaths before 9:00 are never a leak', !JSON.stringify(E.coachReport(early, early.map(e => e.m), {}, {}, 62, 170000)).includes('lane_le1'));
+
+    // Heroes: 1 wins 30 of 40, 2 wins 10 of 40, evenly spread, against 80 games at 50%.
+    const hm = []; for (let i = 0; i < 160; i++) { const k = Math.floor(i / 4); hm.push({ id: i, t: i * 4000, won: i % 4 === 0 ? k % 4 !== 0 : i % 4 === 1 ? k % 4 === 0 : k % 2 === 0, hero: i % 4 === 0 ? 1 : i % 4 === 1 ? 2 : 3 + (k % 20) }); }
+    const es = Array.from({ length: 20 }, (_, i) => game(i, {}));
+    const h = note(E.coachReport(es, hm, {}, {}, 62, 160 * 4000), 'heroes');
+    eq('report: best hero and the hero that costs you', [h.good.hero, h.bad.hero, h.good.n], [1, 2, 40]);
+    eq('report: heroes week = did you stay off the costly hero', h.week, [true, true, false, true, true]);
+    const old = hm.concat(Array.from({ length: 60 }, (_, i) => ({ id: 1000 + i, t: (160 + i) * 4000, won: i % 2 === 0, hero: 50 + i })));
+    eq('report: no advice about heroes you stopped playing', note(E.coachReport(es, old, {}, {}, 62, 220 * 4000), 'heroes') || null, null);
+
+    // Pure luck: a coin-flip player with 13 heroes. 'sure' must be rare; 'maybe' is common, which is why it says so.
+    let s = 7; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    const cnt = [99, 51, 49, 44, 25, 24, 21, 21, 19, 17, 17, 16, 16]; let sure = 0, any = 0; const T = 300;
+    for (let t = 0; t < T; t++) {
+      const bag = cnt.flatMap((n, k) => Array(n).fill(k + 1)); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+      const x = note(E.coachReport(es, bag.map((hero, i) => ({ id: i, t: i * 4000, hero, won: rnd() < 0.5 })), {}, {}, 62, bag.length * 4000), 'heroes');
+      if (x) { any++; if ([x.good, x.bad].some(f => f && f.level === 'sure')) sure++; }
+    }
+    ok('report: pure luck gets a "sure" hero under 12% of the time', sure / T < 0.12, sure / T);
+    ok('report: pure luck gets a "maybe" hero often (30–60%), so it is labelled that way', any / T > 0.3 && any / T < 0.6, any / T);
+
+    // Enemy heroes: 9 in every 2nd game; you win 5 of 40 against it and 35 of 40 otherwise.
+    const fm = Array.from({ length: 80 }, (_, i) => ({ id: i, t: i * 4000, hero: 1, won: i % 2 ? i % 16 === 1 : i % 16 !== 0 }));
+    const lob = {}; for (const m of fm) lob[m.id] = { me: 0, p: [[0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0, 0, m.id % 2 ? 9 : 10]] };
+    const foe = E.coachReport(es, fm, lob, {}, 62, 80 * 4000).foe;
+    eq('report: the enemy hero you lose to', [foe.hero, foe.n, foe.me, foe.called], [9, 40, 0.125, true]);
+  }
+
   // ---------------------------------------------------------------- report
   const failed = results.filter(r => !r.ok);
   if (typeof document !== 'undefined') {

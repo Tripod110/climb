@@ -2007,6 +2007,121 @@
     return { n, ready: true, thin: n < HERO_COACH_FIRM, catalog, focus: suggestHabit(catalog), agg: aggregateGames(rows, items, heroName) };
   }
 
+  /* ---- the state of your game: what a coach would tell you (#/report) ----
+     Each note pairs something you do well with the habit that undoes it: "good at / but you / so".
+     Rules are judged against the OTHER ELEVEN PLAYERS in the same games, never a fixed target: per game, did you
+     keep the rule minus the share of the lobby that did. A hero is judged against the rest of your own games.
+     Nothing is called unless it clears NOISE_Z standard errors AND points the same way in both halves of the
+     sample. 'sure' needs REPORT_SURE_Z (about 5% across the seven checks together); anything between the two is
+     'maybe', because with a dozen heroes a pure coin-flip player still shows a "maybe" hero about 4 times in 10
+     (simulated in tests.js). Deaths before 9:00 are left out on purpose: they are context, not a leak. */
+  const REPORT_N = 60, REPORT_MIN = 15, REPORT_SURE_Z = 2.7, REPORT_HERO_MIN = 15, REPORT_FOE_MIN = 30, REPORT_FOE_Z = 3, REPORT_WEEK = 5;
+  const REPORT_TOPICS = [['souls', ['farm_mid', 'lane_souls', 'mid_bank']], ['fights', ['mid_obj', 'mid_nocaught', 'mid_nolone', 'mid_le2']]];
+  /* The snapshot column behind a rule, for a plain "you vs the lobby" figure at 20:00. */
+  const REPORT_COL = { mid_bank: 13, mid_obj: 12 };
+  const seatOfPlayer = (D, p) => Object.assign({}, D, { players: D.players.map(q => q === p ? Object.assign({}, q, { items: q.items || [] }) : q.items ? Object.assign({}, q, { items: null }) : q) });
+  /* Paired differences (you minus the lobby, one per game) -> { d, z, halves } or null. */
+  function pairedCall(xs) {
+    const n = xs.length;
+    if (n < REPORT_MIN) return null;
+    const d = mean(xs), se = Math.sqrt(xs.reduce((s, x) => s + (x - d) ** 2, 0) / (n - 1) / n), h = Math.floor(n / 2);
+    const same = mean(xs.slice(0, h)) * d > 0 && mean(xs.slice(h)) * d > 0;
+    const z = se > 0 ? d / se : 0;
+    return { d, z, level: !same || Math.abs(z) < NOISE_Z ? null : Math.abs(z) >= REPORT_SURE_Z ? 'sure' : 'maybe' };
+  }
+  /* Souls you gained 9:00–20:00 minus the lobby average, for one game (null if it ended earlier). */
+  function midFarm(D) {
+    const me = meOf(D);
+    if (!me || D.dur < MID_T) return null;
+    const gain = p => { const a = snapAtT(p, LANE_END), b = snapAtT(p, MID_T); return a && b ? b[1] - a[1] : null; };
+    const mine = gain(me), rest = D.players.filter(p => p !== me).map(gain).filter(x => x != null);
+    return mine == null || !rest.length ? null : { me: mine, ref: mean(rest) };
+  }
+  function reportRule(id, entries, items, badge) {
+    const rows = [];
+    for (const e of entries) {
+      if (!e.m || !e.D) continue;
+      const me = meOf(e.D);
+      if (id === 'farm_mid') { const f = midFarm(e.D); if (f) rows.push({ m: e.m, me: f.me, ref: f.ref, pass: f.me >= f.ref }); continue; }
+      const h = habitById(id), mine = h.test(e.m, e.L, e.D, items);
+      if (mine == null) continue;
+      const rest = e.D.players.filter(p => p !== me).map(p => h.test(e.m, e.L, seatOfPlayer(e.D, p), items)).filter(x => x != null);
+      if (!rest.length) continue;
+      const col = REPORT_COL[id], s = col && snapAtT(me, MID_T);
+      rows.push({ m: e.m, me: mine ? 1 : 0, ref: mean(rest.map(Number)), pass: mine,
+        fig: s ? [s[col], mean(e.D.players.filter(p => p !== me).map(p => snapAtT(p, MID_T)).filter(Boolean).map(q => q[col]))] : null });
+    }
+    const call = pairedCall(rows.map(r => r.me - r.ref));
+    const out = { kind: id === 'farm_mid' ? 'farm' : 'rule', id, n: rows.length, level: call ? call.level : null, dir: call ? Math.sign(call.d) : 0, z: call ? call.z : 0,
+      me: rows.length ? mean(rows.map(r => r.me)) : null, ref: rows.length ? mean(rows.map(r => r.ref)) : null, rows };
+    const figs = rows.filter(r => r.fig).map(r => r.fig);
+    out.fig = figs.length ? { me: mean(figs.map(f => f[0])), ref: mean(figs.map(f => f[1])) } : null;
+    /* Wins per 100 games from keeping it FOCUS_GRAD often (7 in 10) instead of as often as you do now, at the
+       middle of the rulebook's range. mid-game farm has no proven worth yet (#49), so it has none here. */
+    const w = ruleWorth(id, badge), goal = FOCUS_GRAD[0] / FOCUS_GRAD[1];
+    out.worth = w && out.me != null && out.me < goal ? 100 * (goal - out.me) * (w[0] + w[1]) / 2 : null;
+    return out;
+  }
+  /* Win rate on one subset of games vs all the others: shrunk edge, z, and whether both halves agree. */
+  function subsetCall(ms, rest, sureZ) {
+    const n = ms.length, k = rest.length, won = xs => xs.filter(m => m.won).length;
+    if (!n || !k) return null;
+    const a = won(ms) / n, b = won(rest) / k, p = (won(ms) + won(rest)) / (n + k), se = Math.sqrt(p * (1 - p) * (1 / n + 1 / k)), h = Math.floor(n / 2);
+    const z = se > 0 ? (a - b) / se : 0, half = xs => xs.length ? won(xs) / xs.length - b : 0;
+    const same = half(ms.slice(0, h)) * z > 0 && half(ms.slice(h)) * z > 0;
+    return { n, me: a, ref: b, z, dir: Math.sign(z), edge: (won(ms) + HERO_INS_K * b) / (n + HERO_INS_K) - b, level: !same || Math.abs(z) < NOISE_Z ? null : Math.abs(z) >= sureZ ? 'sure' : 'maybe' };
+  }
+  function reportHeroes(recent) {
+    const last = recent.slice(-REPORT_N), out = [];
+    for (const hero of new Set(recent.map(m => m.hero))) {
+      const ms = recent.filter(m => m.hero === hero);
+      if (ms.length < REPORT_HERO_MIN) continue;
+      const c = subsetCall(ms, recent.filter(m => m.hero !== hero), REPORT_SURE_Z);
+      if (!c || !c.level) continue;
+      const played = last.filter(m => m.hero === hero).length;
+      // Advice about a hero you no longer pick is no use: it has to show up in your last REPORT_N games.
+      if (!played) continue;
+      out.push(Object.assign(c, { kind: 'hero', id: 'hero', hero, played, of: last.length, worth: c.dir < 0 ? -100 * c.edge * played / last.length : null }));
+    }
+    return out;
+  }
+  /* The enemy hero you do worst against. Called only past REPORT_FOE_Z: there are ~40 heroes to be fooled by. */
+  function reportFoe(recent, lobbies) {
+    const by = new Map(), all = [];
+    for (const m of recent) {
+      const L = lobbies && lobbies[m.id];
+      if (!L || !L.p[L.me]) continue;
+      all.push(m);
+      for (const h of new Set(L.p.filter(p => p[0] !== L.p[L.me][0]).map(p => p[7]))) { if (!by.has(h)) by.set(h, []); by.get(h).push(m); }
+    }
+    const rows = [...by].filter(([h, ms]) => h && ms.length >= REPORT_FOE_MIN).map(([hero, ms]) => {
+      const ids = new Set(ms.map(m => m.id)), c = subsetCall(ms, all.filter(m => !ids.has(m.id)), REPORT_FOE_Z);
+      return c && Object.assign(c, { hero });
+    }).filter(Boolean).sort((a, b) => a.z - b.z);
+    const w = rows[0];
+    return w && w.z < 0 ? { hero: w.hero, n: w.n, me: w.me, ref: w.ref, called: w.level === 'sure', of: all.length } : null;
+  }
+  /* entries: [{ m, L, D }] oldest first (your last REPORT_N games); games: every match, oldest first.
+     -> { n, ready, need, notes: [{ topic, good, bad, week }], foe }. Notes with a leak come first: sure before
+     maybe, then by what fixing it is worth. week: your last REPORT_WEEK games on that note's fix, oldest first. */
+  function coachReport(entries, games, lobbies, items, badge, now) {
+    const rows = (entries || []).filter(e => e && e.m && e.D && meOf(e.D)), n = rows.length;
+    const recent = (games || []).filter(m => now - m.t <= HERO_INS_DAYS * 86400);
+    if (n < REPORT_MIN) return { n, ready: false, need: REPORT_MIN - n, notes: [], foe: null };
+    const rank = xs => xs.sort((a, b) => (b.level === 'sure') - (a.level === 'sure') || (b.worth || 0) - (a.worth || 0) || Math.abs(b.z) - Math.abs(a.z))[0] || null;
+    const strong = xs => xs.sort((a, b) => Math.abs(b.z) - Math.abs(a.z))[0] || null;
+    const notes = [], add = (topic, found, week) => {
+      const good = strong(found.filter(f => f.level && f.dir > 0)), bad = rank(found.filter(f => f.level && f.dir < 0));
+      if (good || bad) notes.push({ topic, good, bad, week: week(good, bad) });
+    };
+    for (const [topic, ids] of REPORT_TOPICS) add(topic, ids.map(id => reportRule(id, rows, items, badge)), (good, bad) => (bad || good).rows.slice(-REPORT_WEEK).map(r => r.pass));
+    add('heroes', reportHeroes(recent), (good, bad) => recent.slice(-REPORT_WEEK).map(m => bad ? m.hero !== bad.hero : m.hero === good.hero));
+    for (const x of notes) for (const f of [x.good, x.bad]) if (f) delete f.rows;
+    const key = x => x.bad ? [1, x.bad.level === 'sure' ? 1 : 0, x.bad.worth || 0] : [0, x.good.level === 'sure' ? 1 : 0, Math.abs(x.good.z)];
+    notes.sort((a, b) => { const p = key(a), q = key(b); return q[0] - p[0] || q[1] - p[1] || q[2] - p[2]; });
+    return { n, ready: true, need: 0, days: HERO_INS_DAYS, notes, foe: reportFoe(recent, lobbies) };
+  }
+
   const FOCUS_SYSTEM = [
     'You are a Deadlock coach choosing ONE habit for the player to work on next.',
     'You get the player\'s recent stats and Climb\'s rulebook: rules proven on 63,000 ranked matches to raise win rate for the same player, each with what it is worth at this player\'s rank (win-rate points), how often the player keeps it, and how often they broke it in their losses.',
@@ -2026,6 +2141,7 @@
   });
 
   const Engine = {
+    REPORT_N, REPORT_MIN, REPORT_SURE_Z, REPORT_HERO_MIN, REPORT_FOE_MIN, coachReport,
     freshness,
     EARLY_RESPAWN_S, earlyDeathCost, earlyDeathCostMean,
     SQUAD_V, SQUAD_DAYS, BOARD_MIN, squadRow, versus, friendBoard, scorecard, DUO_SYSTEM, DUO_SCHEMA, duoBrief,

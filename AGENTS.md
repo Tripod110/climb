@@ -46,6 +46,8 @@ and the helper in depth; this file is the rules.
   term or unit gets one line in `GLOSSARY` (views.js, shown on About). Nothing may assume a rank:
   use `Engine.rankStatus` / `roadTier` (calibrating, unranked and Eternus all have to read right).
   Every page must work at 375px wide with no horizontal scroll.
+- **Report (`#/report`) is the exception to the dark look**: the owner's paper-and-serif direction, scoped to
+  `body.paper` and `.rep*` in `style.css`. Its words live in `SAY` (views.js), its findings in `Engine.coachReport`.
 - **Off limits**: Windows notifications, in-game mods, overlays, reading or writing game memory
   or logs from the web app.
 - Small samples: anything that ranks people or heroes must shrink toward an average (see

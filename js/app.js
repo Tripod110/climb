@@ -128,7 +128,7 @@
   // ---------------------------------------------------------------- routing + render
   function parseRoute() {
     const parts = location.hash.replace(/^#\/?/, '').split('/');
-    const tab = ['overview', 'coach', 'matches', 'match', 'heroes', 'friends', 'friend', 'play', 'about'].includes(parts[0]) ? parts[0] : 'overview';
+    const tab = ['overview', 'report', 'coach', 'matches', 'match', 'heroes', 'friends', 'friend', 'play', 'about'].includes(parts[0]) ? parts[0] : 'overview';
     return { tab, id: parts[1] ? Number(parts[1]) : null, sub: parts[2] || null };
   }
 
@@ -137,6 +137,7 @@
     state.route = parseRoute();
     const onboarding = !settings.account;
     document.body.classList.toggle('onboarding', onboarding);
+    document.body.classList.toggle('paper', !onboarding && state.route.tab === 'report');   // the report is the one page on paper
     renderTop(onboarding);
     const main = $('#view');
     if (onboarding) { V.welcome(main, ctx); return; }
@@ -145,7 +146,7 @@
     const tab = state.route.tab === 'match' ? 'matches' : state.route.tab === 'friend' ? 'friends' : state.route.tab;
     document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false'));
     const view = state.route.tab === 'match' && state.route.sub === 'review' ? V.review
-      : { overview: V.overview, coach: V.coach, matches: V.matches, match: V.match, heroes: V.heroes, friends: V.friends, friend: V.friend, play: V.play, about: V.about }[state.route.tab];
+      : { overview: V.overview, report: V.report, coach: V.coach, matches: V.matches, match: V.match, heroes: V.heroes, friends: V.friends, friend: V.friend, play: V.play, about: V.about }[state.route.tab];
     // Views redraw the whole page as data arrives, so on the same page keep what you opened
     // (<details>) and where you scrolled sideways ([data-keep-x] strips).
     const here = location.hash, same = here === lastDrawn;
