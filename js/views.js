@@ -642,6 +642,72 @@
     if (go) go.addEventListener('click', () => c.runAnalysis(go.dataset.analyze === 'again'));
   }
 
+  // ---------------------------------------------------------------- the state of your game
+  /* The coach's words for each finding in Engine.coachReport: `good` / `bad` finish "You …", `so` is the fix, `how` one thing to do. */
+  const SAY = {
+    farm_mid: { good: 'out-farm your lobby after lane', bad: 'stop farming when lane ends', so: 'Keep farming after 9:00.', how: 'Catch a wave or a camp between every fight.' },
+    lane_souls: { good: 'win your lane', bad: 'fall behind in lane', so: 'Win the last hits first.', how: 'Take camps and boxes between waves; trade only when it costs them more.' },
+    mid_bank: { good: 'lose little when you die', bad: 'lose too many souls when you die', so: 'Spend before you fight.', how: 'Shop before a fight or a long walk, not after it.' },
+    mid_obj: { good: 'turn fights into objectives', bad: 'leave objectives standing', so: 'Win a fight, hit a building.', how: 'After a won fight or a pushed wave, damage an objective before you go back to farm.' },
+    mid_nocaught: { good: 'rarely get caught out', bad: 'get caught out', so: 'Two missing? They’re coming for you.', how: 'Keep an escape and a teammate in reach.' },
+    mid_nolone: { good: 'rarely die alone', bad: 'die alone', so: 'Stay one lane from your team.', how: 'Don’t farm the far side when you can’t see them.' },
+    mid_le2: { good: 'stay alive in the mid game', bad: 'die too often in the mid game', so: 'Leave the fight that turned.', how: 'Go in with your team, and don’t be the last one out.' },
+  };
+  function report(host, c) {
+    const E = c.E, st = c.state, games = c.M.all.slice(-E.REPORT_N);
+    if (!games.length) { host.innerHTML = `<div class="empty-state">${st.busy ? 'Loading your matches…' : 'No matches found for this account yet.'}</div>`; return; }
+    c.ensureDetailsFor(games.map(m => m.id));
+    const R = E.coachReport(games.map(c.entryOf), c.M.all, st.lobbies, st.items && st.items.map, c.M.badge, Date.now() / 1000);
+    const loading = st.detailsBusy || st.busy;
+    const top = `<header class="rep-top"><span>${rankTitle(c)}</span><span>Last ${R.n} games${loading && R.n < games.length ? ` <span class="muted">of ${games.length}, reading…</span>` : ''}</span></header>`;
+    if (!R.ready) {
+      host.innerHTML = `<div class="rep">${top}<h1>${loading ? 'Watching your games…' : `${R.need} more game${R.need === 1 ? '' : 's'} to go.`}</h1><p class="rep-lede">Your report needs ${E.REPORT_MIN} games with match detail.</p></div>`;
+      return;
+    }
+    const nm = f => c.esc(c.heroName(f.hero)), cap = s => s[0].toUpperCase() + s.slice(1);
+    const good = f => f.kind === 'hero' ? `win on ${nm(f)}` : SAY[f.id].good;
+    const bad = f => f.kind === 'hero' ? `keep picking ${nm(f)}` : SAY[f.id].bad;
+    const so = x => !x.bad ? (x.good.kind === 'hero' ? `Queue ${nm(x.good)}.` : 'Keep doing it.')
+      : x.bad.kind === 'hero' ? `Park ${nm(x.bad)}.${x.good ? ` Queue ${nm(x.good)}.` : ''}` : SAY[x.bad.id].so;
+    const how = x => !x.bad || x.bad.kind === 'hero' ? '' : SAY[x.bad.id].how;
+    /* The figure and the line under it: yours first, then who you're measured against. */
+    const fig = f => f.kind === 'hero' ? [c.pct(f.me) + ' wins', `${f.n} games · ${c.pct(f.ref)} on everyone else`]
+      : f.kind === 'farm' ? [c.signed(Math.round(f.me - f.ref)) + ' souls', 'a game, 9:00–20:00 · vs the lobby']
+      : f.id === 'mid_bank' && f.fig ? [`${c.fmtInt(f.fig.me)} souls lost`, `by 20:00 · lobby ${c.fmtInt(f.fig.ref)}`]
+      : f.id === 'mid_obj' && f.fig ? [`${c.fmtInt(f.fig.me)} damage`, `to objectives by 20:00 · lobby ${c.fmtInt(f.fig.ref)}`]
+      : ['in ' + c.pct(f.me) + ' of games', `lobby ${c.pct(f.ref)}`];
+    const note = f => f.kind === 'hero' ? `Your win rate on this hero over the last ${R.days} days against your win rate on every other hero. You picked it in ${f.played} of your last ${f.of} games.`
+      : f.kind === 'farm' ? `Souls you gained between 9:00 and 20:00 minus the average of the other 11 players, over ${f.n} games.`
+      : `${E.habitById(f.id).label}. You did this in ${c.pct(f.me)} of ${f.n} games; the other 11 players in those same games did it ${c.pct(f.ref)} of the time.`;
+    const LEVEL = { sure: ['Sure', 'Far beyond luck, and true in both halves of these games.'], maybe: ['Could be luck', 'Beyond ordinary noise and true in both halves, but with this many things checked, luck alone produces one like it fairly often. More games will settle it.'] };
+    const side = (f, cls, kick, words) => {
+      const [big, sub] = fig(f), [lv, why] = LEVEL[f.level];
+      return `<div class="rep-side ${cls}"><div class="rep-k">${kick}</div><h3>${words}</h3><div class="rep-fig">${big}</div><div class="rep-sub">${sub}</div>
+        <button type="button" class="src rep-lv lv-${f.level}" data-note="${c.esc(note(f) + ' ' + why)}">${lv}</button></div>`;
+    };
+    const active = st.focus.active && st.focus.active.habit;
+    const fix = x => {
+      const id = x.bad && x.bad.kind === 'rule' ? x.bad.id : null, hits = x.week.filter(Boolean).length, w = x.bad && x.bad.worth;
+      return `<div class="rep-so"><div class="rep-k">So</div><h3>${so(x)}</h3>${how(x) ? `<p>${how(x)}</p>` : ''}
+        <div class="rep-week"><span class="rep-sq" aria-hidden="true">${x.week.map(p => `<i class="${p ? 'y' : ''}"></i>`).join('')}</span><span>${x.bad && x.bad.kind === 'hero' ? `Off ${nm(x.bad)}` : x.good && x.good.kind === 'hero' ? `On ${nm(x.good)}` : 'Done'} in ${hits} of your last ${x.week.length}</span></div>
+        ${w >= 0.5 ? `<div class="rep-sub">Worth about ${w.toFixed(1)} wins per 100 games</div>` : ''}
+        ${id ? (active === id ? '<a class="rep-btn on" href="#/coach">Your focus</a>' : `<button type="button" class="rep-btn" data-pick="${id}">${active ? 'Switch focus to this' : 'Make it my focus'}</button>`) : ''}</div>`;
+    };
+    const lead = R.notes[0], leak = lead && lead.bad;
+    const h1 = !lead ? 'Nothing stands out yet.' : leak ? so(lead) : 'Keep doing what you’re doing.';
+    const lede = !lead ? 'You play like the rest of your lobby on everything Climb checks.' : leak ? `${lead.good ? `You ${good(lead.good)}. Then you ` : 'You '}${bad(leak)}.` : `You ${good(lead.good)}, and no leak is clear enough to call.`;
+    const f = st.busy ? null : R.foe;   // needs every lobby: a half-loaded list names the wrong hero
+    host.innerHTML = `<div class="rep">${top}
+      <section class="rep-head"><div class="rep-k">The state of your game</div><h1>${h1}</h1><p class="rep-lede">${lede}</p></section>
+      ${R.notes.map((x, i) => `<section class="rep-note"><span class="rep-i" aria-hidden="true">${i + 1}</span>
+        ${x.good ? side(x.good, 'g', 'You’re good at', cap(good(x.good))) : '<div class="rep-side none"><div class="rep-k">You’re good at</div><p class="muted">Nothing clear here yet</p></div>'}
+        ${x.bad ? side(x.bad, 'b', 'But you', cap(bad(x.bad))) : '<div class="rep-side none b"><div class="rep-k">But you</div><p class="muted">No leak found here</p></div>'}
+        ${fix(x)}</section>`).join('')}
+      ${f ? `<section class="rep-foe"><div class="rep-k">Who beats you</div><div>${f.called ? `<b>${nm(f)}.</b>` : '<b>Nobody in particular.</b> Closest is ' + nm(f) + ':'} you win ${c.pct(f.me)} of ${f.n} games against them, ${c.pct(f.ref)} against everyone else.</div></section>` : ''}
+    </div>`;
+    bindFocus(host, c);
+  }
+
   /* Does the win model hold up on YOUR games? The one check a skeptic can verify themselves. */
   function calibrationCard(c) {
     const W = window.WPMODEL;
@@ -1506,6 +1572,7 @@
   /* About's glossary: every term or number that isn't self-explanatory, one line each. */
   const GLOSSARY = E => [
     ['Improving / Holding / Slipping', 'The overall call: rank points, Form and rough games, each against the window before.'],
+    ['Sure / Could be luck', 'On Report: how far a finding is beyond chance. “Sure” is far beyond luck; “Could be luck” needs more games.'],
     ['Rank points (pts)', 'Valve’s own rank-point change per ranked game. Placement games have none.'],
     ['Calibrating', 'Still in placement games: no rank yet, so rank comparisons use Initiate.'],
     ['Form', 'How a game went vs your usual on that hero. 0 = a normal game for you, +1.0 clearly better, −1.0 clearly worse. Needs 5+ games on the hero.'],
@@ -1606,5 +1673,5 @@
     if (clr) clr.addEventListener('click', () => c.clearCoach());
   }
 
-  root.Views = { welcome, overview, coach, matches, match, review, heroes, friends, friend, play, about };
+  root.Views = { welcome, overview, report, coach, matches, match, review, heroes, friends, friend, play, about };
 })(window);
