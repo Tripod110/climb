@@ -1,0 +1,1 @@
+{ "name": "climb-v2", "private": true, "type": "module", "scripts": { "test": "node tools/test.js", "bench": "node tools/bench.js" } }

@@ -1,0 +1,30 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { summarise, metric, toRow } from '../js/metrics.js';
+import { session, evidence, castGaps, describeGap, bandOf, compare } from '../js/coach.js';
+import { PLAYBOOKS } from '../js/playbooks/index.js';
+const bench = JSON.parse(fs.readFileSync(new URL('../data/bench.json', import.meta.url)));
+let n = 0; const test = (name, f) => { f(); n++; };
+const snap = (t, o) => ({ time_stamp_s: t, neutral_kills: 0, self_healing: 0, hero_bullets_hit: 0, net_worth: 0, player_damage_taken: 0, player_damage: 0, deaths: 0, ...o });
+const game = (i, o = {}, won = i % 2 === 0) => toRow({ match_id: i, start_time: 1000 + i, duration_s: 1800, winning_team: won ? 0 : 1 }, { team: 0, hero_id: 63, player_rank_initial_display_rank: 62, items: o.items || [], stats: [snap(360, o.s6), snap(540, o.s9), snap(1200, o.s20)] });
+
+test('metrics read the snapshot at that minute', () => { const g = game(1, { s6: { neutral_kills: 2 }, s9: { neutral_kills: 5, hero_bullets_hit: 10 }, s20: { neutral_kills: 20, hero_bullets_hit: 120 } });
+  assert.equal(metric('jungle20')(g), 20); assert.equal(metric('jungle69')(g), 3); assert.equal(metric('hitsMid')(g), 10); });
+test('a game that ended early says nothing about 20:00', () => assert.equal(metric('jungle20')({ ...game(1), dur: 1000 }), null));
+test('maxed = the fourth entry', () => assert.equal(metric('maxed:9')(game(1, { items: [10, 20, 30, 40].map(t => ({ item_id: 9, game_time_s: t })) })), 40));
+test('thirds carry win rates', () => { const s = summarise(Array.from({ length: 30 }, (_, i) => game(i, { s20: { neutral_kills: i } }, i >= 20)), 'jungle20'); assert.deepEqual(s.thirds.map(t => t.win), [0, 0, 1]); assert.equal(s.mean, 14.5); });
+test('bands', () => assert.deepEqual([0, 11, 42, 62, 75, 95, 111].map(bandOf), ['3-4', '1-2', '3-4', '5-6', '7-8', '7-8', 'high']));
+
+const mina = PLAYBOOKS.find(p => p.id === 63), many = o => Array.from({ length: 25 }, (_, i) => game(i, { s20: { neutral_kills: o + i % 3, hero_bullets_hit: 200, deaths: 2, net_worth: 25000, player_damage: 20000 } }));
+test('too few camps leads the session, with a goal from your own rank', () => { const s = session(many(12), mina, bench); assert.equal(s.points[0].id, 'mina-jungle'); assert.equal(s.points[0].goalIs, 'your rank'); assert.equal(s.points[0].evidence.level, 'wins'); assert.ok(s.points[0].recent.every(r => !r.hit)); });
+test('once you do it, the point is gone', () => { const s = session(many(45), mina, bench); assert.ok(!s.points.some(p => p.id === 'mina-jungle')); assert.ok(s.fine.some(f => f.id === 'mina-jungle' && f.done)); });
+test('obvious and wrong hide a point; useful keeps it', () => { assert.equal(session(many(12), mina, bench, { 'mina-jungle': 'wrong' }).hidden[0].id, 'mina-jungle'); assert.equal(session(many(12), mina, bench, { 'mina-jungle': 'useful' }).points[0].mark, 'useful'); });
+test('few games: says how many more', () => { const s = session(many(12).slice(0, 3), mina, bench); assert.deepEqual([s.ready, s.need], [false, 5]); });
+test('no win link = only a habit', () => { const flat = { '5-6': { metrics: { q: { n: 240, thirds: [0, 1, 2].map(() => ({ n: 80, win: 0.5 })) } } } }; assert.equal(evidence(flat, { metric: 'q', more: true }, '5-6').level, 'habit'); });
+test('gaps skip deaths and stay in 9:00–20:00', () => { const g = castGaps([100, 500, 560, 600, 760, 1000, 1010, 1300], [900]); assert.deepEqual([g.worst.from, g.worst.to, g.by20], [600, 760, 7]); });
+test('a gap with nobody around is "empty"', () => { const line = (slot, x) => ({ player_slot: slot, x_min: 0, x_max: 16383, y_min: 0, y_max: 16383, x_pos: Array(50).fill(x), y_pos: Array(50).fill(0) });
+  const m = x => ({ match_paths: { x_resolution: 16383, paths: [line(1, 0), line(2, x)] }, players: [{ player_slot: 1, team: 0 }, { player_slot: 2, team: 1 }] });
+  assert.equal(describeGap(m(9000), 1, { from: 5, to: 40 }).kind, 'empty'); assert.equal(describeGap(m(300), 1, { from: 5, to: 40 }).kind, 'fight'); });
+test('side by side averages the replays', () => { const s = session(many(12), mina, bench); assert.equal(compare(s, s, { 63: [{ idle: 0.4 }, { idle: 0.6 }] })[0].idle, 0.5); });
+test('every playbook point is complete and has benchmarks', () => { for (const pb of PLAYBOOKS) for (const x of pb.points) { for (const k of ['id', 'title', 'did', 'why', 'label', 'fmt']) assert.ok(x[k], pb.name + ' ' + x.id + ' ' + k); assert.ok(x.next.length && metric(x.metric)); assert.ok(bench.heroes[pb.id]['5-6'].metrics[x.build ? x.metric + '@' + x.id : x.metric]); } });
+console.log('PASS ' + n);

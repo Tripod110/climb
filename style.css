@@ -1,0 +1,71 @@
+/* Climb v2: a film room. Dark green room, chalk text, one colour (amber) that only ever means "you". */
+:root {
+  color-scheme: dark;
+  --room: #16211d; --wall: #1e2c27; --line: #35473f; --chalk: #f3efe2; --soft: #b9c4b8; --dim: #8fa095; --you: #f5b83d; --them: #6f8a7e; --top: #a9c2b5;
+  --cond: Bahnschrift, "DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--room); color: var(--chalk); font: 17px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--you); outline-offset: 3px; }
+.bar { display: flex; align-items: center; gap: 28px; max-width: 1080px; margin: 0 auto; padding: 18px 24px; }
+.brand { font: 700 22px/1 var(--cond); text-decoration: none; }
+#tabs { display: flex; gap: 22px; flex: 1; }
+#tabs a { padding: 10px 0; color: var(--dim); text-decoration: none; border-bottom: 3px solid transparent; }
+#tabs a:hover { color: var(--chalk); }
+#tabs a[aria-current] { color: var(--chalk); border-color: var(--chalk); }
+#who { background: none; border: 0; padding: 10px 0; color: var(--dim); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#who:hover { color: var(--chalk); }
+main { max-width: 1080px; margin: 0 auto; padding: 28px 24px 96px; }
+h1, h2, h3, p, ul, figure { margin: 0; }
+h1, h2 { font-family: var(--cond); font-stretch: 85%; font-weight: 700; line-height: 1; letter-spacing: -.01em; text-wrap: balance; }
+h1 { font-size: clamp(44px, 7.4vw, 84px); }
+h2 { font-size: clamp(30px, 3.8vw, 42px); }
+h3 { font-size: 15px; font-weight: 650; color: var(--dim); }
+.rec { color: var(--dim); margin-bottom: 18px; }
+.quiet { color: var(--dim); font-size: 15px; }
+
+.pt { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 26px 64px; padding: 52px 0; border-top: 1px solid var(--line); }
+.pt.lead { border-top: 0; padding-top: 0; }
+.lead h1 { grid-column: 1 / -1; }
+.say { display: flex; flex-direction: column; gap: 14px; }
+.did { font-size: 20px; line-height: 1.4; }
+.say p:not(.did) { color: var(--soft); max-width: 56ch; }
+.say h3 { margin-top: 12px; }
+.say ul { list-style: none; padding: 0; display: grid; gap: 8px; font-size: 20px; line-height: 1.35; font-weight: 600; }
+.goal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; color: var(--soft); font-size: 16px; }
+.goal .k { color: var(--dim); } .goal b { color: var(--chalk); }
+.marks { display: inline-flex; gap: 5px; }
+.marks i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--you); }
+.marks i.y { background: var(--you); }
+.show { padding-top: 6px; }
+.bars figcaption { font-size: 16px; margin-bottom: 14px; } .bars figcaption span { color: var(--dim); }
+.b { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-bottom: 10px; color: var(--soft); }
+.b svg { width: 100%; height: 22px; display: block; } .b b { font: 700 24px/1 var(--cond); min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.b.you { color: var(--you); } .b.you rect { fill: var(--you); } .b.peer rect { fill: var(--them); } .b.high rect { fill: var(--top); }
+.ev { margin-top: 18px; font-size: 15px; color: var(--dim); max-width: 46ch; } .ev b { color: var(--chalk); }
+.clip { grid-column: 1 / -1; background: var(--wall); padding: 22px 24px 18px; display: grid; gap: 8px; }
+.clip h3 { font: 700 24px/1.1 var(--cond); color: var(--chalk); }
+.strip { width: 100%; height: auto; margin: 8px 0 2px; overflow: visible; }
+.strip .cast { fill: var(--chalk); } .strip .gap { fill: var(--you); opacity: .9; } .strip line { stroke: var(--line); } .strip text { fill: var(--dim); font-size: 13px; text-anchor: middle; }
+.copy { background: none; border: 0; padding: 0; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
+.rate { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
+.rate span { margin-right: 6px; }
+.rate button { min-height: 40px; padding: 0 16px; background: none; border: 1px solid var(--line); border-radius: 20px; color: var(--soft); }
+.rate button:hover { border-color: var(--chalk); color: var(--chalk); } .rate button[aria-pressed="true"] { background: var(--chalk); color: var(--room); border-color: var(--chalk); }
+.fine { border-top: 1px solid var(--line); padding-top: 40px; display: grid; gap: 12px; } .fine p { font-size: 19px; color: var(--soft); max-width: 60ch; }
+.hid { margin-top: 28px; }
+.empty { padding: 12vh 0; display: grid; gap: 16px; justify-items: start; }
+.go, .hello form button { min-height: 48px; padding: 0 22px; background: var(--you); color: #1b1503; border: 0; font-weight: 650; }
+.hello { padding: 8vh 0; display: grid; gap: 20px; } .hello p { font-size: 20px; color: var(--soft); } .hello form { display: grid; gap: 8px; max-width: 520px; margin-top: 12px; }
+.hello form div { display: flex; } .hello input { flex: 1; min-width: 0; min-height: 48px; padding: 0 14px; background: var(--wall); border: 1px solid var(--line); }
+#found ul { list-style: none; padding: 0; max-width: 520px; } #found button { width: 100%; padding: 14px 0; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; } #found span { color: var(--dim); }
+.cmp { display: grid; gap: 18px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 28px; } .two > div { display: grid; gap: 8px; align-content: start; }
+.two h3 { margin-top: 16px; } .big { font: 700 72px/1 var(--cond); color: var(--you); margin-top: 14px; }
+@media (max-width: 760px) {
+  .bar { flex-wrap: wrap; gap: 4px 20px; padding: 14px 18px 0; } #tabs { order: 3; flex-basis: 100%; } #who { margin-left: auto; }
+  main { padding: 22px 18px 72px; } .pt { grid-template-columns: minmax(0, 1fr); padding: 40px 0; } .clip { padding: 18px 16px 14px; } .strip text { font-size: 26px; } .strip .cast { width: 3.4px; }
+  .two { gap: 22px; } .big { font-size: 48px; }
+}
