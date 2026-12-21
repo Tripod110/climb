@@ -10,28 +10,28 @@ function bars(p) {
   return `<figure class="bars"><figcaption>${esc(p.label)}${p.buildName ? ` <span>· ${esc(p.buildName)}</span>` : ''}</figcaption>
     ${rows.map(([n, v, c]) => `<div class="b ${c}"><span>${n}</span><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect width="${(100 * v / max).toFixed(1)}" height="10"/></svg><b>${F[p.fmt](v)}</b></div>`).join('')}</figure>`;
 }
-const EVID = { wins: ['Wins games', 'Players at your rank and above who do this more also win more.'], habit: ['What better players do', 'Better players do this more, but Climb can’t show it wins games by itself.'] };
+const EVID = { wins: ['Wins games', 'Players at your rank and above who do this more also win more.'], above: ['Wins games above your rank', 'Players a few ranks up who do this more also win more. At your rank it isn’t clear yet.'], habit: ['What better players do', 'Better players do this more, but Climb can’t show it wins games by itself.'] };
 
 function goal(p) {
-  const hits = p.recent.filter(r => r.hit).length, g = F[p.fmt](p.goal);
+  const hits = p.recent.filter(r => r.hit).length, g = p.unit ? Math.round(p.goal) + p.unit : F[p.fmt](p.goal);
   const line = p.fixing ? `You did it in ${hits} of your last ${p.recent.length}. Keep going.` : `${hits} of your last ${p.recent.length}`;
   return `<div class="goal"><span class="k">Goal</span><b>${p.more ? g + ' or more' : 'by ' + g}</b><span class="marks" role="img" aria-label="${esc(line)}">${p.recent.map(r => `<i class="${r.hit ? 'y' : ''}"></i>`).join('')}</span><span>${line}</span></div>`;
 }
 const rate = p => `<div class="rate" role="group" aria-label="Rate this advice"><span>Good coaching?</span>${[['useful', 'Useful'], ['obvious', 'Obvious'], ['wrong', 'Wrong']].map(([v, t]) => `<button type="button" data-mark="${v}" data-id="${p.id}" aria-pressed="${p.mark === v}">${t}</button>`).join('')}</div>`;
 
 function point(p, lead, clip) {
-  const [t, why] = EVID[p.evidence.level], H = lead ? 'h1' : 'h2';
-  return `<section class="pt ${lead ? 'lead' : ''}"><div class="say"><${H}>${esc(p.title)}</${H}><p class="did">${esc(p.did)}</p><p>${esc(p.why)}</p>
+  const [t, why] = EVID[p.evidence.level === 'wins' && !p.evidence.atYourRank ? 'above' : p.evidence.level], H = lead ? 'h1' : 'h2';
+  return `<section class="pt ${lead ? 'lead' : ''}"><${H}>${esc(p.title)}</${H}><div class="say"><p class="did">${esc(p.did)}</p><p>${esc(p.why)}</p>
       <h3>Next game</h3><ul>${p.next.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${goal(p)}</div>
     <div class="show">${bars(p)}<p class="ev ${p.evidence.level}"><b>${t}.</b> ${why}</p></div>${p.clip ? clip : ''}${rate(p)}</section>`;
 }
 
-const DOING = { empty: g => `Hardly anyone near you, and you ran ${g.walked.toLocaleString('en-US')} m. That time was free.`, fight: () => 'Enemies were on you most of that time. Watch why it stayed unused.', mixed: () => 'In and out of fights the whole time. Watch each time you walk away.' };
+const DOING = { empty: g => `Hardly anyone near you, and you ran ${g.walked.toLocaleString('en-US')} m. That time was free.`, fight: () => 'Enemies were close for most of it. Watch what you did instead.', mixed: () => 'Enemies were close for a good part of it. Watch what you did instead.' };
 /* One game as a strip: a tick per cast, and the stretch without one. */
 export function clipHtml(pb, state) {
-  if (state.loading) return `<div class="clip"><h3>Watch this back</h3><p class="quiet">Reading your replays for ${pb.main.name} casts… ${state.done} of ${state.total}</p></div>`;
+  if (state.loading) return `<div class="clip"><h3>Watch this back</h3><p class="quiet">Reading your last ${state.total || 'few'} replays for ${pb.main.name} casts. ${state.done ? state.done + ' done.' : 'This takes a minute or two the first time.'}</p></div>`;
   const c = state.best;
-  if (!c) return `<div class="clip"><h3>Watch this back</h3><p class="quiet">${state.checked ? 'No long gap in your last few replays. Good.' : 'No replays available for your last few games.'}</p></div>`;
+  if (!c) return `<div class="clip"><h3>Watch this back</h3><p class="quiet">${state.checked ? 'No clear moment in your last few replays.' : 'No replays available for your last few games.'}</p></div>`;
   const W = 1000, x = t => (W * t / c.dur).toFixed(1), marks = [];
   for (let t = 600; t < c.dur - 60; t += 600) marks.push(`<text x="${x(t)}" y="58">${mm(t)}</text>`);
   return `<div class="clip"><h3>Watch this back: ${mm(c.worst.from)} to ${mm(c.worst.to)}</h3>

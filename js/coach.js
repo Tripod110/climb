@@ -18,7 +18,8 @@ export function evidence(hero, x, band) {
   }
   if (!w) return { level: 'habit', lift: 0, n: 0 };
   const lift = d / w, z = lift * Math.sqrt(w);
-  return { level: z >= 2.5 ? 'wins' : 'habit', lift, z, n };
+  const own = hero[band] && hero[band].metrics[keyOf(x)], t = own && own.thirds;
+  return { level: z >= 2.5 ? 'wins' : 'habit', lift, z, n, atYourRank: !!t && (x.more ? t[2].win - t[0].win : t[0].win - t[2].win) > 0.05 };
 }
 
 /* 'work' = clearly short of high-rank play and not already ahead of your own rank. */
@@ -40,7 +41,7 @@ export function session(allRows, pb, bench, marks = {}) {
   for (const x of pb.points) {
     const j = judge(rows, x, hero, band);
     if (!j) continue;
-    if (j.state === 'fine') { fine.push({ text: x.title.replace(/\.$/, ''), done: true, id: x.id }); continue; }
+    if (j.state === 'fine') { fine.push({ text: x.ok, done: true, id: x.id }); continue; }
     const goal = j.zPeer > 1 ? j.peer.mean : j.high.mean, f = metric(x.metric), keep = x.build ? bought(x.build) : () => true;
     const recent = rows.filter(keep).map(r => ({ id: r.id, won: r.won, x: f(r) })).filter(o => o.x != null).slice(-LAST).map(o => ({ ...o, hit: x.more ? o.x >= goal : o.x <= goal }));
     work.push({ ...x, ...j, goal, goalIs: j.zPeer > 1 ? 'your rank' : 'high rank', recent, fixing: recent.length === LAST && recent.filter(o => o.hit).length >= 4, evidence: evidence(hero, x, band), mark: marks[x.id] || null });
@@ -57,7 +58,7 @@ export function castGaps(casts, deaths, from = LANE_END, to = MID_END) {
   for (let i = 1; i < t.length; i++) if (t[i - 1] >= from && t[i] <= to && !deaths.some(d => d >= t[i - 1] && d <= t[i])) gaps.push({ from: t[i - 1], to: t[i], s: t[i] - t[i - 1] });
   gaps.sort((a, b) => b.s - a.s);
   const all = gaps.reduce((s, g) => s + g.s, 0);
-  return { casts: t, by20: t.filter(c => c <= MID_END).length, worst: gaps[0] || null, idle: all ? gaps.filter(g => g.s > 30).reduce((s, g) => s + g.s, 0) / all : null };
+  return { casts: t, by20: t.filter(c => c <= MID_END).length, worst: gaps[0] || null, gaps: gaps.slice(0, 6), idle: all ? gaps.filter(g => g.s > 30).reduce((s, g) => s + g.s, 0) / all : null };
 }
 
 /* What you were doing in that stretch, from everyone's positions (one sample a second). */
@@ -78,6 +79,10 @@ export function describeGap(match, slot, g) {
   const share = near / n;
   return { share, walked: Math.round(walked), kind: share >= 0.5 ? 'fight' : share <= 0.25 ? 'empty' : 'mixed' };
 }
+
+/* The clip has to show the mistake the advice is about: enemies near (Lash's Flog) or nobody near (Mina's camps). */
+export const CLIP_MIN = { fight: 20, empty: 45 };
+export const fits = (what, want) => !!what && (want === 'empty' ? what.share <= 0.25 : what.share >= 0.4);
 
 /* Two sessions side by side: what you do on both, and what only one of them needs. */
 export function compare(a, b, replays) {

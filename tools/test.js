@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { summarise, metric, toRow } from '../js/metrics.js';
-import { session, evidence, castGaps, describeGap, bandOf, compare } from '../js/coach.js';
+import { session, evidence, castGaps, describeGap, bandOf, compare, fits } from '../js/coach.js';
 import { PLAYBOOKS } from '../js/playbooks/index.js';
 const bench = JSON.parse(fs.readFileSync(new URL('../data/bench.json', import.meta.url)));
 let n = 0; const test = (name, f) => { f(); n++; };
@@ -25,6 +25,7 @@ test('gaps skip deaths and stay in 9:00–20:00', () => { const g = castGaps([10
 test('a gap with nobody around is "empty"', () => { const line = (slot, x) => ({ player_slot: slot, x_min: 0, x_max: 16383, y_min: 0, y_max: 16383, x_pos: Array(50).fill(x), y_pos: Array(50).fill(0) });
   const m = x => ({ match_paths: { x_resolution: 16383, paths: [line(1, 0), line(2, x)] }, players: [{ player_slot: 1, team: 0 }, { player_slot: 2, team: 1 }] });
   assert.equal(describeGap(m(9000), 1, { from: 5, to: 40 }).kind, 'empty'); assert.equal(describeGap(m(300), 1, { from: 5, to: 40 }).kind, 'fight'); });
+test('a clip must show the mistake it teaches', () => { assert.deepEqual([fits({ share: 0.1 }, 'fight'), fits({ share: 0.6 }, 'fight'), fits({ share: 0.1 }, 'empty'), fits(null, 'empty')], [false, true, true, false]); });
 test('side by side averages the replays', () => { const s = session(many(12), mina, bench); assert.equal(compare(s, s, { 63: [{ idle: 0.4 }, { idle: 0.6 }] })[0].idle, 0.5); });
-test('every playbook point is complete and has benchmarks', () => { for (const pb of PLAYBOOKS) for (const x of pb.points) { for (const k of ['id', 'title', 'did', 'why', 'label', 'fmt']) assert.ok(x[k], pb.name + ' ' + x.id + ' ' + k); assert.ok(x.next.length && metric(x.metric)); assert.ok(bench.heroes[pb.id]['5-6'].metrics[x.build ? x.metric + '@' + x.id : x.metric]); } });
+test('every playbook point is complete and has benchmarks', () => { for (const pb of PLAYBOOKS) for (const x of pb.points) { for (const k of ['id', 'title', 'ok', 'did', 'why', 'label', 'fmt']) assert.ok(x[k], pb.name + ' ' + x.id + ' ' + k); assert.ok(x.next.length && metric(x.metric)); assert.ok(bench.heroes[pb.id]['5-6'].metrics[x.build ? x.metric + '@' + x.id : x.metric]); } });
 console.log('PASS ' + n);

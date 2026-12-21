@@ -2,7 +2,7 @@ import * as api from './api.js';
 import { settings, cache } from './store.js';
 import { PLAYBOOKS, playbook } from './playbooks/index.js';
 import { toRow } from './metrics.js';
-import { session, castGaps, describeGap, compare, GAMES } from './coach.js';
+import { session, castGaps, describeGap, compare, fits, CLIP_MIN, GAMES } from './coach.js';
 import * as page from './page.js';
 
 const $ = s => document.querySelector(s), main = $('#main'), FRESH = 10 * 60e3, REPLAYS = 6, HIGH_IDLE = 0.4;
@@ -25,19 +25,24 @@ async function loadHero(hero) {
 async function loadClip(pb) {
   if (S.clip[pb.id]) return;
   const acct = S.account, rows = S.rows[pb.id].slice().sort((a, b) => b.t - a.t).slice(0, REPLAYS), st = S.clip[pb.id] = { loading: true, done: 0, total: rows.length, games: [] };
-  await Promise.all([0, 1].map(async w => {
-    for (let i = w; i < rows.length; i += 2) {
-      const r = rows[i], key = `casts1:${r.id}:${pb.id}`;
+  await Promise.all(rows.map(async r => {
+      const key = `casts1:${r.id}:${pb.id}`;
       let c = await cache.get(key);
       if (c === undefined) { try { c = await api.casts(r.id, pb.main.table); if (c || Date.now() / 1000 - r.t > 7 * 86400) cache.set(key, c); } catch { c = null; } }
       if (acct !== S.account) return;
       if (c && c.length) st.games.push({ id: r.id, t: r.t, won: r.won, dur: r.dur, slot: r.p.player_slot, ...castGaps(c, (r.p.death_details || []).map(d => d.game_time_s)) });
       st.done++; draw();
-    }
   }));
   st.checked = st.games.length;
-  const best = st.games.filter(g => g.worst && g.worst.s >= 45).sort((a, b) => b.worst.s - a.worst.s)[0] || null;
-  if (best) { try { best.what = describeGap(await api.fullMatch(best.id), best.slot, best.worst); } catch { best.what = null; } }
+  const want = pb.main.clip, tries = st.games.flatMap(g => g.gaps.filter(x => x.s >= CLIP_MIN[want]).map(x => ({ g, x }))).sort((p, q) => q.x.s - p.x.s), full = {};
+  let best = null;
+  for (const { g, x } of tries) {
+    const key = `gap1:${g.id}:${pb.id}:${Math.round(x.from)}`;
+    let what = await cache.get(key);
+    if (what === undefined) { try { full[g.id] = full[g.id] || await api.fullMatch(g.id); what = describeGap(full[g.id], g.slot, x); cache.set(key, what); } catch { what = null; } }
+    if (acct !== S.account) return;
+    if (fits(what, want)) { best = { ...g, worst: x, what }; break; }
+  }
   st.best = best; st.loading = false;
   if (acct === S.account) draw();
 }
